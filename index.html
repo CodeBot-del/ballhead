@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <title>BallHead • World Tour</title>
+    <link rel="icon" href="/ball.svg" />
+  </head>
+  <body data-phase="loading">
+    <canvas id="field" aria-label="BallHead three-dimensional soccer court"></canvas>
+    <div id="game">
+      <div id="logo" aria-label="BallHead">
+        <img src="/ball.svg" alt="" />
+        <div>BALL<span>HEAD</span></div>
+      </div>
+      <div id="hud">
+        <div class="side blue">
+          <div class="face"><img alt="" class="avatar" /></div>
+          <div class="stats">
+            <strong>YOU</strong>
+            <div class="meter"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+        </div>
+        <div id="scoreboard">
+          <div id="score"><span>0</span><em>:</em><span>0</span></div>
+          <div id="rule">FIRST TO 7</div>
+        </div>
+        <div class="side red">
+          <div class="face"><img alt="" class="avatar" /></div>
+          <div class="stats">
+            <strong id="rival"></strong>
+            <div class="meter"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+        </div>
+      </div>
+      <div class="options">
+        <button id="sound" class="square" aria-label="Mute sound"></button>
+        <button id="expand" class="square" aria-label="Full screen"></button>
+        <button id="pause" class="square" aria-label="Pause"></button>
+      </div>
+      <div id="pointer">
+        <svg viewBox="0 0 42 28">
+          <path d="M4 4L21 24L38 4Z" fill="#138aff" stroke="white" stroke-width="4" stroke-linejoin="round" />
+        </svg>
+      </div>
+      <div id="callout" aria-live="polite"></div>
+      <div id="lobby">
+        <button id="tour" class="tile">
+          <span class="icon"></span>
+          <div><small id="level"></small><span id="venue"></span></div>
+          <b>›</b>
+        </button>
+        <button id="start" class="gold">
+          <svg viewBox="0 0 28 32">
+            <path
+              fill="currentColor"
+              stroke="currentColor"
+              stroke-width="5"
+              stroke-linejoin="round"
+              d="M4 4L24 16L4 28Z"
+            /></svg
+          >KICK OFF
+        </button>
+        <button id="help" class="tile"><span class="icon"></span>Controls</button>
+      </div>
+      <div id="touch">
+        <button data-key="left" aria-label="Left"></button
+        ><button data-key="right" aria-label="Right"></button>
+        <div></div>
+        <button data-key="jump" aria-label="Jump"></button><button data-key="kick" aria-label="Kick"></button>
+      </div>
+      <div id="keyhint">
+        <span><kbd>A</kbd> <kbd>D</kbd> Move</span><span><kbd>W</kbd> Jump</span
+        ><span><kbd>Space</kbd> Kick</span>
+      </div>
+      <div id="loader">LOADING…</div>
+      <div id="overlay" hidden>
+        <section id="panel" role="dialog" aria-modal="true" aria-labelledby="heading"></section>
+      </div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
