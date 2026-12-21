@@ -22,7 +22,7 @@ const paths = {
   left: '<path d="M15.5 5.5L8 12l7.5 6.5z" fill="currentColor" stroke-width="3"/>',
   right: '<path d="M8.5 5.5L16 12l-7.5 6.5z" fill="currentColor" stroke-width="3"/>',
   jump: '<path d="M5.5 14L12 6.5l6.5 7.5z" fill="currentColor" stroke-width="3"/><path d="M7.5 19h9" stroke-width="2.6"/>',
-  kick: '<circle cx="12" cy="12" r="9.4" fill="currentColor" stroke="none"/><path d="M12.00 8.60L15.23 10.95L14.00 14.75L10.00 14.75L8.77 10.95zM15.63 4.87L17.66 6.34L19.31 6.08A9.4 9.4 0 0 0 15.37 3.22zM19.90 13.25L19.13 15.63L19.88 17.12A9.4 9.4 0 0 0 21.39 12.49zM13.25 19.90L10.75 19.90L9.57 21.08A9.4 9.4 0 0 0 14.43 21.08zM4.87 15.63L4.10 13.25L2.61 12.49A9.4 9.4 0 0 0 4.12 17.12zM6.34 6.34L8.37 4.87L8.63 3.22A9.4 9.4 0 0 0 4.69 6.08z" fill="#14213f" stroke="#14213f" stroke-width=".8"/><path d="M12.00 8.60L12.00 2.60M15.23 10.95L20.94 9.10M14.00 14.75L17.53 19.60M10.00 14.75L6.47 19.60M8.77 10.95L3.06 9.10" stroke="#14213f" stroke-width="1"/>',
+  kick: '<path d="M2.8 16.2c-.3-2.6 0-5 .7-6.9.2-.6.8-1 1.4-1h3.6c.6 0 1 .3 1.3.8l.5.9c1.2 1.7 3.2 2.6 5.8 3l2.4.4c2.1.4 3.3 1.6 3.3 3.3 0 1-.8 1.8-1.8 1.8H4.4c-.8 0-1.5-.6-1.6-1.3z" fill="currentColor" stroke="currentColor" stroke-width="1.2"/><path d="M3 15.9h19" stroke="#14213f" stroke-width="1.3"/><path d="M10.4 10.2l1.8-1M11.8 11.4l1.7-1.1M13.4 12.3l1.6-1.1" stroke="#14213f" stroke-width="1.15"/><path d="M4.7 13.7c2.6-.4 5.3 0 8 1" stroke="#14213f" stroke-width="1.3"/><path d="M5 19.1v1.6M8.1 19.1v1.6M13.3 19.1v1.6M16.6 19.1v1.6M19.8 19v1.5" stroke-width="2.2"/>',
 }
 function icon(name) {
   return (
@@ -150,7 +150,7 @@ function controls(close = resume) {
     'help',
     'Controls',
     (touch
-      ? '<div class="instructions"><p>Left thumb: ◀ ▶ to move, ▲ to jump. Slide between them without lifting.</p><p>Right thumb: the ball to kick.</p></div>'
+      ? '<div class="instructions"><p>Left thumb: ◀ ▶ to move.</p><p>Right thumb: ▲ to jump and the boot to kick. Slide between them without lifting.</p></div>'
       : '<div class="instructions"><p><kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd> &nbsp; Move</p><p><kbd>W</kbd> or <kbd>↑</kbd> &nbsp; Jump</p><p><kbd>Space</kbd> &nbsp; Kick</p></div>') +
       '<p>Defend the left goal. Jump into the ball for a header, or kick up close to lob it.</p><p>Land six kicks to charge a power shot. Your next kick fires it automatically. Hit your rival in the head with it to leave them seeing stars for 3 seconds.</p><p>No parking in your goal box: stand still there for 3 seconds and a countdown starts. Get out before it ends, or roots hold you until your rival scores. If both players take root, the match is a draw.</p><p>First to 7 wins!</p>',
     close,
@@ -336,8 +336,8 @@ window.addEventListener('keyup', (e) => {
   update()
 })
 for (const el of all('[data-key]')) el.innerHTML = icon(el.dataset.key)
-// Touch: each finger holds a set of keys. On the d-pad a thumb can slide between bubbles without lifting,
-// and the corners between the jump bubble and an arrow press both at once.
+// Touch: each finger holds a set of keys. A thumb can slide between the bubbles of a pad without lifting,
+// and the gap between jump and kick presses both at once.
 function press(id, held) {
   const before = pointers.get(id) || []
   if (held.includes('jump') && !before.includes('jump')) input.jump = true
@@ -348,12 +348,11 @@ function press(id, held) {
   for (const b of all('[data-key]')) b.classList.toggle('pressed', down.has(b.dataset.key))
   update()
 }
-const dpad = $('#dpad')
-function aim(e) {
+function aim(pad, e) {
   const hit = []
   let near = null,
     best = Infinity
-  for (const b of dpad.querySelectorAll('button')) {
+  for (const b of pad.querySelectorAll('button')) {
     const r = b.getBoundingClientRect(),
       pad = r.width * 0.2
     const dx = e.clientX - (r.left + r.right) / 2,
@@ -365,22 +364,17 @@ function aim(e) {
   // inside the pad's gaps, the closest bubble wins
   return hit.length ? hit : [near]
 }
-dpad.onpointerdown = (e) => {
-  e.preventDefault()
-  dpad.setPointerCapture(e.pointerId)
-  press(e.pointerId, aim(e))
+for (const pad of all('.pad')) {
+  pad.onpointerdown = (e) => {
+    e.preventDefault()
+    pad.setPointerCapture(e.pointerId)
+    press(e.pointerId, aim(pad, e))
+  }
+  pad.onpointermove = (e) => {
+    if (pointers.has(e.pointerId)) press(e.pointerId, aim(pad, e))
+  }
+  pad.onlostpointercapture = (e) => press(e.pointerId, [])
 }
-dpad.onpointermove = (e) => {
-  if (pointers.has(e.pointerId)) press(e.pointerId, aim(e))
-}
-dpad.onlostpointercapture = (e) => press(e.pointerId, [])
-const kick = $('[data-key="kick"]')
-kick.onpointerdown = (e) => {
-  e.preventDefault()
-  kick.setPointerCapture(e.pointerId)
-  press(e.pointerId, ['kick'])
-}
-kick.onlostpointercapture = (e) => press(e.pointerId, [])
 // Phones play in landscape: portrait shows the rotate screen and pauses the match.
 const portrait = matchMedia('(orientation: portrait)')
 portrait.addEventListener('change', () => {
