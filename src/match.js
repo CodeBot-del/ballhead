@@ -12,9 +12,10 @@ export const STEP = 1 / 120,
   BOX = GOAL - 2.17,
   IDLE = 3,
   WARN = 3
-// Per-rival tuning for the first four courts, without changing later levels: above zero a rival reacts
-// later, aims looser and commits less; below zero it is a little sharper (the tall goals favour the attacker).
-const EASE = [-0.08, 0.1, -0.22, -0.16]
+// How much gentler than its level each early rival plays, so a new player wins the first courts and the
+// difficulty climbs from there. An eased rival reacts later, runs slower, aims looser, jumps and kicks less,
+// and shoots and heads the ball more softly. Courts from the sixth on play at their full level.
+export const EASE = [1.6, 1, 0.6, 0.45, 0.22]
 export const levels = [
   ['Palm Beach', 'Kai', 'coast', '#169fec', '#fff9bd', '#ffcb79'],
   ['Canyon Creek', 'Flint', 'desert', '#358fe6', '#ffedbd', '#ea8950'],
@@ -245,7 +246,7 @@ export class Match {
         dy = b.y - p.y
       if (p.hit || dx < -0.32 || dx > 1.99 || dy < -0.32 || dy > 1.53 || p.kick < 0.065 || p.kick > 0.258)
         continue
-      b.vx = s * (p.power ? 19.5 : 11.6 + (p === a ? 1.6 : skill * 2) + Math.max(0, s * p.vx) * 0.34)
+      b.vx = s * (p.power ? 19.5 : 11.6 + (p === a ? 1.6 : skill * 2 - this.soft * 2.6) + Math.max(0, s * p.vx) * 0.34)
       b.vy = p.power ? 5.4 : p.y > 0.22 ? 2.8 : dx < 1.13 ? 10.7 : 7.3
       b.hot = p.power ? 0.68 : 0
       b.owner = p.s
@@ -281,8 +282,9 @@ export class Match {
               b.hot = 0
               this.notify('daze', p)
             }
-            const push = nx * p.s > -0.24 ? p.s : -p.s
-            b.vx = push * clamp(Math.abs(b.vx) + 2.2 + Math.abs(p.vx) * 0.48, 4, 14.8)
+            const push = nx * p.s > -0.24 ? p.s : -p.s,
+              soft = p === c ? 1 - 0.3 * this.soft : 1
+            b.vx = push * soft * clamp(Math.abs(b.vx) + 2.2 + Math.abs(p.vx) * 0.48, 4, 14.8)
             b.vy = clamp(b.vy + 2, ny > -0.2 ? 3 : -7, 11)
             this.strike(p, 'head')
           } else {
@@ -327,6 +329,10 @@ export class Match {
     this.phase = 'over'
     this.notify('end', null)
     return true
+  }
+  // How much gentler than its level this rival is, if at all.
+  get soft() {
+    return Math.max(0, EASE[this.level] ?? 0)
   }
   strike(p, type) {
     p.hit = 0.115
