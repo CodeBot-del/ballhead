@@ -1,24 +1,29 @@
 import * as T from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
-import { buildWorld } from './world.js'
+import { Post } from './post.js'
+import { buildWorld, prefetchWorld } from './world.js'
+import { load } from './models.js'
 import { R, clamp, DAZE } from './match.js'
 
 const { sin, cos, PI } = Math
 const vec = (...a) => new T.Vector3(...a)
-const loader = new GLTFLoader()
 const models = new Map()
 function getModel(i) {
   if (!models.has(i))
     models.set(
       i,
-      loader.loadAsync('/squad/' + i + '.glb').then((g) => g.scene),
+      load('/squad/' + i + '.glb', ['_surf']).catch((e) => {
+        models.delete(i) // a failed download can be retried
+        throw e
+      }),
     )
   return models.get(i)
+}
+// Free the GPU buffers of strikers no longer on the court; they reload on demand.
+function releaseModels(keep) {
+  for (const [i, model] of models)
+    if (!keep.includes(i))
+      model.then((scene) => scene.traverse((m) => m.isMesh && m.geometry.dispose())).catch(() => {})
+  for (const i of [...models.keys()]) if (!keep.includes(i)) models.delete(i)
 }
 function paint(w, h, draw) {
   const canvas = document.createElement('canvas')
@@ -107,6 +112,11 @@ const LIDS = [lidGeometry(true), lidGeometry(false)]
 const DEG = PI / 180
 // Eyelids hinge around each eye's centre inside an ellipsoid fitted to the painted eye.
 // Lids share the figure shader (two-sided) so they read as the same skin as the face.
+// The face morphs, so it needs its own shader variant: sharing one material with the static parts would make
+// three.js swap programs back and forth on every draw.
+const faceSkin = skin.clone()
+faceSkin.onBeforeCompile = skin.onBeforeCompile
+faceSkin.customProgramCacheKey = skin.customProgramCacheKey
 const lidSkin = skin.clone()
 lidSkin.side = T.DoubleSide
 lidSkin.onBeforeCompile = skin.onBeforeCompile
@@ -144,6 +154,16 @@ function setLids(lids, upper, lower, slant, skew = 0) {
   }
 }
 const MOODS = ['Happy', 'Angry', 'Sad', 'Focus', 'Dizzy']
+// three.js draws every shadow caster with one shared depth material, so the shadow pass would swap shader
+// programs whenever it moves between plain, instanced and morphing meshes. One depth material per variant
+// keeps each program bound.
+const depthVariants = {}
+function depthVariant(o) {
+  const m = o.material
+  if (!o.castShadow || o.customDepthMaterial || Array.isArray(m) || m.map || m.alphaMap || m.displacementMap || m.alphaToCoverage) return
+  const key = (o.isInstancedMesh ? 'i' : '') + (o.geometry.morphAttributes.position ? 'm' : '')
+  o.customDepthMaterial = depthVariants[key] ??= new T.MeshDepthMaterial()
+}
 async function striker(i) {
   const source = await getModel(i)
   const body = new T.Group(),
@@ -174,7 +194,7 @@ async function striker(i) {
   // Expressive face: brows and mouth morph between moods; eyelids blink, squint and slant.
   let face = null
   if (faceSource) {
-    face = new T.Mesh(faceSource.geometry, skin)
+    face = new T.Mesh(faceSource.geometry, faceSkin)
     face.morphTargetDictionary = { ...faceSource.morphTargetDictionary }
     face.morphTargetInfluences = new Array(Object.keys(face.morphTargetDictionary).length).fill(0)
     face.position.y = -1.72
@@ -282,65 +302,6 @@ function portraitLights(scene) {
   const rim = new T.DirectionalLight('#fff2d2', 2.06)
   rim.position.set(4, 6, -7)
   scene.add(key, rim)
-}
-// Final grade in display space: saturation, contrast, tint, vignette and a whisper of film grain.
-const GradeShader = {
-  uniforms: {
-    tDiffuse: { value: null },
-    uSat: { value: 1.1 },
-    uContrast: { value: 1.04 },
-    uTint: { value: new T.Vector3(1, 1, 1) },
-    uVignette: { value: 0.3 },
-    uTime: { value: 0 },
-    uAspect: { value: 1.7 },
-    uPunch: { value: 0 },
-    uFlash: { value: 0 },
-    uCenter: { value: new T.Vector2(0.5, 0.5) },
-  },
-  vertexShader: /* glsl */ `
-    varying vec2 vUv;
-    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse;
-    uniform float uSat, uContrast, uVignette, uTime, uAspect, uPunch, uFlash;
-    uniform vec3 uTint;
-    uniform vec2 uCenter;
-    varying vec2 vUv;
-    void main() {
-      vec3 c = texture2D(tDiffuse, vUv).rgb;
-      if (uPunch > 0.002) {
-        // Power-shot punch: radial zoom blur with a split of colour toward the edges.
-        vec2 dir = vUv - uCenter;
-        vec3 acc = c;
-        for (int i = 1; i < 10; i++) acc += texture2D(tDiffuse, vUv - dir * (float(i) * 0.0075 * uPunch)).rgb;
-        c = acc / 10.0;
-        c.r = mix(c.r, texture2D(tDiffuse, vUv + dir * 0.009 * uPunch).r, 0.7);
-        c.b = mix(c.b, texture2D(tDiffuse, vUv - dir * 0.009 * uPunch).b, 0.7);
-      }
-      c += uFlash;
-      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c = mix(vec3(l), c, uSat);
-      c = (c - 0.5) * uContrast + 0.5;
-      c *= uTint;
-      vec2 q = (vUv - 0.5) * vec2(uAspect, 1.0);
-      c *= 1.0 - (uVignette + uPunch * 0.35) * smoothstep(0.35 - uPunch * 0.15, 1.25, length(q));
-      float g = fract(sin(dot(vUv * 913.0 + uTime, vec2(12.9898, 78.233))) * 43758.5453);
-      c += (g - 0.5) * 0.018;
-      gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
-    }`,
-}
-// Guards bloom against any stray NaN/Inf pixel, which would otherwise smear across the whole frame.
-const SanitizeShader = {
-  uniforms: { tDiffuse: { value: null } },
-  vertexShader: GradeShader.vertexShader,
-  fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse;
-    varying vec2 vUv;
-    void main() {
-      vec4 c = texture2D(tDiffuse, vUv);
-      bvec4 bad = bvec4(c.r != c.r || c.r > 6e4, c.g != c.g || c.g > 6e4, c.b != c.b || c.b > 6e4, c.a != c.a);
-      gl_FragColor = vec4(any(bad) ? vec3(0.0) : min(c.rgb, vec3(64.0)), 1.0);
-    }`,
 }
 // Countdown badge drawn above a player's head while they idle in their own box.
 // Seeing stars: puffy golden stars that circle a dazed player's head.
@@ -519,7 +480,8 @@ const PITCH = 0.07,
   FOV = 32
 export class View {
   constructor(canvas) {
-    const renderer = (this.renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' }))
+    // No canvas antialiasing: the scene target is multisampled, and the canvas only receives the final pass.
+    const renderer = (this.renderer = new T.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance' }))
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = T.PCFShadowMap
     renderer.toneMapping = T.NeutralToneMapping
@@ -527,17 +489,15 @@ export class View {
     this.scene = new T.Scene()
     this.cam = new T.PerspectiveCamera(FOV, 16 / 9, 0.3, 3000)
     this.camDrift = new T.Vector2()
-    const rt = new T.WebGLRenderTarget(16, 16, { type: T.HalfFloatType, samples: 4 })
-    this.composer = new EffectComposer(renderer, rt)
-    this.composer.addPass(new RenderPass(this.scene, this.cam))
-    this.composer.addPass(new ShaderPass(SanitizeShader))
-    this.bloom = new UnrealBloomPass(new T.Vector2(256, 256), 0.35, 0.55, 0.9)
-    this.composer.addPass(this.bloom)
-    this.composer.addPass(new OutputPass())
-    this.grade = new ShaderPass(GradeShader)
-    this.composer.addPass(this.grade)
-    this.quality = 1
-    this.frameTimes = []
+    this.post = new Post(renderer)
+    this.bloom = this.post.bloom
+    this.grade = this.post.grade
+    // Phones and tablets start leaner (smaller shadow map, lower pixel budget); every device then
+    // tunes its render scale to the frame rate it actually holds.
+    this.mobile = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1
+    this.scale = 1
+    this.level = 2 // 2 full, 1 no bloom, 0 no bloom and 2x MSAA
+    this.frames = { n: 0, sum: 0, good: 0, cool: 2, need: 4, raised: false, floor: false, check: null }
     this.ball = football()
     this.scene.add(this.ball)
     this.glowMap = paint(128, 128, (c) => {
@@ -622,12 +582,13 @@ export class View {
     this.resize()
   }
   async load(stage) {
-    const actors = await Promise.all([striker(0), striker(stage + 1)])
+    // strikers and the court's props download together
+    const [actors] = await Promise.all([Promise.all([striker(0), striker(stage + 1)]), prefetchWorld(stage)])
     this.actors.forEach((a) => this.scene.remove(a.body))
     this.actors = actors
     this.world?.dispose()
     this.world = null
-    this.world = await buildWorld(this.scene, stage, this.renderer)
+    this.world = await buildWorld(this.scene, stage, this.renderer, { mobile: this.mobile })
     const { grade, bloom, exposure } = this.world
     const g = this.grade.uniforms
     g.uSat.value = grade.saturation
@@ -646,7 +607,9 @@ export class View {
       portrait.add(a.body)
       const cam = new T.OrthographicCamera(-1.31, 1.31, 1.31, -1.31, 0.1, 12)
       cam.position.set(0, 2.27, 5)
-      this.renderer.setSize(192, 192, false)
+      // drawn at twice the avatar size: the canvas has no antialiasing, so the downscale smooths the edges
+      this.renderer.setPixelRatio(1)
+      this.renderer.setSize(384, 384, false)
       // One portrait per mood, so the scoreboard reacts with the players.
       a.portraits = {}
       for (const m of ['', 'Happy', 'Angry', 'Sad', 'Dizzy']) {
@@ -662,6 +625,28 @@ export class View {
       this.scene.add(a.body)
     }
     this.resize()
+    releaseModels([0, stage + 1, stage + 2])
+    this.scene.traverse((o) => o.isMesh && depthVariant(o))
+    this.warm()
+    // once this court is up and running, quietly fetch the next rival and court
+    clearTimeout(this.prefetch)
+    this.prefetch = setTimeout(() => {
+      if (stage + 2 <= 8) getModel(stage + 2).catch(() => {})
+      prefetchWorld(stage + 1).catch(() => {})
+    }, 4000)
+  }
+  // Compile every shader now, hidden effects included, so the first goal, power shot or root burst
+  // doesn't stall the frame while its material compiles.
+  warm() {
+    const hidden = []
+    this.scene.traverse((o) => {
+      if (!o.visible) {
+        hidden.push(o)
+        o.visible = true
+      }
+    })
+    this.renderer.compile(this.scene, this.cam)
+    for (const o of hidden) o.visible = false
   }
   // Frame the same play area as the original orthographic view, now through a cinematic lens.
   resize() {
@@ -678,11 +663,11 @@ export class View {
     this.cam.far = 900 + dist * 4
     this.cam.updateProjectionMatrix()
     this.placeCamera(0, 0)
-    const ratio = Math.min(devicePixelRatio, 1.65, Math.sqrt(3600000 / (w * h))) * (this.quality < 1 ? 0.75 : 1)
+    const budget = this.mobile ? 1.6e6 : 3.6e6 // rendered pixels at full scale
+    const ratio = Math.max(0.5, Math.min(devicePixelRatio, 1.65, Math.sqrt(budget / (w * h))) * this.scale)
     this.renderer.setPixelRatio(ratio)
     this.renderer.setSize(w, h, false)
-    this.composer.setPixelRatio(ratio)
-    this.composer.setSize(w, h)
+    this.post.setSize(Math.round(w * ratio), Math.round(h * ratio))
     this.grade.uniforms.uAspect.value = aspect
     const px = (h * ratio) / (2 * Math.tan(T.MathUtils.degToRad(FOV / 2)))
     this.world?.setScale(px)
@@ -904,8 +889,7 @@ export class View {
     this.puffs.instanceMatrix.needsUpdate = true
     if (this.puffs.instanceColor) this.puffs.instanceColor.needsUpdate = true
     this.grade.uniforms.uTime.value = t % 10
-    if (this.quality > 0) this.composer.render(dt)
-    else this.renderer.render(this.scene, this.cam)
+    this.post.render(this.scene, this.cam)
     this.adapt(dt)
   }
   rootsUpdate(players, t, dt) {
@@ -1077,17 +1061,50 @@ export class View {
       a.avatar.src = a.portraits[shown]
     }
   }
-  // Step down to a lighter pipeline if the device can't keep up.
+  // Hold the frame rate by trading sharpness first, then bloom, then multisampling, and earn them back when
+  // there is headroom. A step that doesn't speed things up (a 30 Hz display, or a CPU-bound frame) is undone
+  // and downgrading stops, so the game never looks worse for nothing.
   adapt(dt) {
-    if (!dt || this.quality === 0) return
-    const f = this.frameTimes
-    f.push(dt)
-    if (f.length < 150) return
-    const avg = f.reduce((a, b) => a + b, 0) / f.length
-    f.length = 0
-    if (avg > 1 / 38) {
-      this.quality = this.quality === 1 ? 0.5 : 0
-      this.bloom.enabled = this.quality === 1
+    const f = this.frames
+    if (!dt || dt > 0.25) return
+    f.n++
+    f.sum += dt
+    if (f.n < 45) return
+    const avg = f.sum / f.n
+    f.n = f.sum = 0
+    if (f.check) {
+      const { scale, level, before } = f.check
+      f.check = null
+      if (avg > before * 0.95) {
+        f.floor = true
+        this.setQuality(scale, level)
+        return
+      }
+    }
+    if (f.cool > 0) return void f.cool--
+    if (avg > 1 / 50 && !f.floor) {
+      f.good = 0
+      f.check = { scale: this.scale, level: this.level, before: avg }
+      if (f.raised) f.need = Math.min(64, f.need * 2) // that last upgrade was too much: wait longer next time
+      f.raised = false
+      if (this.scale > 0.62) this.setQuality(this.scale * 0.85, this.level)
+      else if (this.level > 0) this.setQuality(this.scale, this.level - 1)
+      else f.check = null
+    } else if (avg < 1 / 57 && (this.scale < 1 || this.level < 2)) {
+      if (++f.good < f.need) return
+      f.good = 0
+      f.raised = true
+      f.cool = 1
+      if (this.level < 2) this.setQuality(this.scale, this.level + 1)
+      else this.setQuality(Math.min(1, this.scale * 1.1), this.level)
+    } else f.good = 0
+  }
+  setQuality(scale, level) {
+    this.level = level
+    this.bloom.enabled = level === 2
+    this.post.samples = level === 0 ? 2 : 4
+    if (scale !== this.scale) {
+      this.scale = scale
       this.resize()
     }
   }

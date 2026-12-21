@@ -23,7 +23,7 @@ from mathutils.bvhtree import BVHTree
 PROJECT = globals()['PROJECT']
 ONLY = globals().get('ONLY')
 BAKE = globals().get('BAKE', True)
-OUT = os.path.join(PROJECT, 'public', 'squad')
+OUT = os.path.join(PROJECT, 'art', 'export', 'squad')   # npm run pack compresses these into public/squad
 os.makedirs(OUT, exist_ok=True)
 NAME = 'BallHead • Squad'
 for sc in [s for s in bpy.data.scenes if s.name.startswith(NAME)]:

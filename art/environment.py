@@ -4,7 +4,7 @@ Every prop is one mesh with three vertex attributes:
   Col    linear vertex colour with baked ambient occlusion
   _wind  how strongly the game's wind shader moves each vertex (signed for bird wings)
   _glow  emissive mask, animated by the game (lava, windows, lamps)
-Props are written to public/env/<name>.glb and the scene is saved as art/Environment.blend.
+Props are written to art/export/env/<name>.glb (npm run pack compresses them into public/env) and the scene is saved as art/Environment.blend.
 Set ONLY to a list of names to rebuild a subset.
 """
 import bpy, bmesh, os, math, random
@@ -14,7 +14,7 @@ from mathutils import Vector, Matrix, noise
 PROJECT = globals()['PROJECT']
 ONLY = globals().get('ONLY')
 BAKE = globals().get('BAKE', True)
-OUT = os.path.join(PROJECT, 'public', 'env')
+OUT = os.path.join(PROJECT, 'art', 'export', 'env')   # npm run pack compresses these into public/env
 os.makedirs(OUT, exist_ok=True)
 NAME = 'BallHead • Environment'
 env = bpy.data.scenes.get(NAME)

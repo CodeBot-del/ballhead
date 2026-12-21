@@ -1,6 +1,6 @@
 // Shared environment runtime: prop loading, wind-driven materials and instancing helpers.
 import * as T from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { load } from '../models.js'
 
 export const { sin, cos, PI, abs, min, max, hypot } = Math
 export const TAU = PI * 2
@@ -28,15 +28,14 @@ export const U = {
   uBlast: { value: new T.Vector4(0, 0, -100, 0) },
 }
 
-const loader = new GLTFLoader()
 const cache = new Map()
 export function loadProp(name) {
   if (!cache.has(name))
     cache.set(
       name,
-      loader.loadAsync('/env/' + name + '.glb').then((g) => {
+      load('/env/' + name + '.glb', ['_wind', '_glow']).then((scene) => {
         let geo
-        g.scene.traverse((m) => {
+        scene.traverse((m) => {
           if (m.isMesh && !geo) geo = m.geometry
         })
         const n = geo.attributes.position.count
@@ -45,6 +44,9 @@ export function loadProp(name) {
         geo.computeBoundingSphere()
         geo.computeBoundingBox()
         return geo
+      }).catch((e) => {
+        cache.delete(name) // a failed download can be retried
+        throw e
       }),
     )
   return cache.get(name)

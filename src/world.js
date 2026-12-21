@@ -11,7 +11,11 @@ import { STAGES } from './env/stages.js'
 
 export { STAGES }
 
-export async function buildWorld(scene, stage, renderer) {
+// Start downloading a court's props early; buildWorld then finds them cached.
+export function prefetchWorld(stage) {
+  return STAGES[stage] ? loadProps(STAGES[stage].props) : Promise.resolve()
+}
+export async function buildWorld(scene, stage, renderer, { mobile = false } = {}) {
   const cfg = STAGES[stage]
   reseed(9 + stage * 48)
   const props = await loadProps(cfg.props)
@@ -99,11 +103,12 @@ export async function buildWorld(scene, stage, renderer) {
   const sun = new T.DirectionalLight(L.sun[0], L.sun[1])
   sun.position.set(...L.sun[2])
   sun.castShadow = true
-  sun.shadow.mapSize.set(2048, 2048)
+  // phones get half the shadow resolution with a tighter filter, so the shadows stay as crisp on their smaller screens
+  sun.shadow.mapSize.setScalar(mobile ? 1024 : 2048)
   Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 12, bottom: -8, near: 0.5, far: 50 })
   sun.shadow.bias = -0.0004
   sun.shadow.normalBias = 0.03
-  sun.shadow.radius = 4
+  sun.shadow.radius = mobile ? 2 : 4
   const rim = new T.DirectionalLight(L.rim[0], L.rim[1])
   rim.position.set(...L.rim[2])
   root.add(hemi, sun, sun.target, rim)
