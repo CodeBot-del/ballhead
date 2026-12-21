@@ -37,6 +37,13 @@ try {
   await page.waitForFunction(() => window.testMatch().players[0].y > 0.2)
   await by('[data-key="kick"]').tap()
   await page.waitForFunction(() => window.testMatch().players[0].kick > 0)
+  // Turning a phone upright pauses the match behind the rotate screen.
+  await page.setViewportSize({ width: 540, height: 960 })
+  await by('#rotate').waitFor()
+  await text('Paused').waitFor()
+  await page.setViewportSize({ width: 960, height: 540 })
+  await by('#rotate').waitFor({ state: 'hidden' })
+  await text('Resume').tap()
   await by('#pause').tap()
   await text('Resume').tap()
   await finish(false)

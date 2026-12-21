@@ -11,6 +11,8 @@
   color: white;
   background: #43bdff;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   touch-action: none;
 }
 * {
@@ -20,6 +22,7 @@
 body {
   margin: 0;
   overflow: hidden;
+  overscroll-behavior: none;
 }
 #field,
 #game,
@@ -516,22 +519,183 @@ kbd {
   margin-right: 0.21em;
   color: white;
 }
+/* Touch controls: see-through glass bubbles. Left thumb works the d-pad, right thumb kicks. */
+#touch {
+  --b: clamp(62px, 10.5em, 96px);
+  --k: clamp(86px, 15em, 132px);
+  justify-content: space-between;
+  align-items: flex-end;
+  left: max(2.6em, env(safe-area-inset-left));
+  right: max(2.6em, env(safe-area-inset-right));
+  bottom: max(2.3em, env(safe-area-inset-bottom));
+}
+#dpad {
+  display: grid;
+  grid-template-columns: var(--b) var(--b);
+  grid-template-rows: var(--b) var(--b);
+  gap: calc(var(--b) * 0.12) calc(var(--b) * 0.16);
+  pointer-events: auto;
+  touch-action: none;
+}
+#dpad [data-key='jump'] {
+  grid-column: 1 / 3;
+  justify-self: center;
+}
 #touch button {
-  height: 7.3em;
-  width: 7.3em;
-  padding: 1.42em;
+  position: relative;
+  width: var(--b);
+  height: var(--b);
+  padding: calc(var(--b) * 0.25);
   border-radius: 50%;
-  opacity: 0.94;
+  color: #fff;
+  background:
+    radial-gradient(circle at 50% 120%, #ffffff40, transparent 55%),
+    radial-gradient(circle at 50% 45%, #ffffff08 45%, #ffffff1f 68%, #ffffff59 100%);
+  box-shadow:
+    inset 0 0 0 0.16em #ffffffa6,
+    inset 0 -0.35em 0.8em #ffffff1c,
+    0 0.35em 1.1em #071233;
+  backdrop-filter: blur(3px) saturate(1.4);
+  -webkit-backdrop-filter: blur(3px) saturate(1.4);
+  transition:
+    scale 0.08s,
+    background 0.08s,
+    box-shadow 0.12s;
 }
-#touch div {
-  flex: 1;
+#touch button::before {
+  /* the bubble's glint */
+  content: '';
+  position: absolute;
+  left: 20%;
+  top: 11%;
+  width: 34%;
+  height: 20%;
+  border-radius: 50%;
+  background: linear-gradient(#ffffffd0, #ffffff00);
+  rotate: -28deg;
+  pointer-events: none;
 }
-#touch button:last-child {
-  background: #ffbb16;
-  color: #132245;
+#touch svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 0.12em 0.14em #06102ccc);
+  pointer-events: none;
 }
-#touch button.hot {
-  box-shadow: 0 0 1em 0.4em #ff6b0a;
+#touch button:hover {
+  filter: none;
+  scale: 1;
+}
+#touch button.pressed {
+  scale: 0.9;
+  filter: none;
+  background:
+    radial-gradient(circle at 50% 50%, #ffffff66 30%, #ffffffb0 100%),
+    radial-gradient(circle at 50% 120%, #ffffff40, transparent 55%);
+  box-shadow:
+    inset 0 0 0 0.24em #fff,
+    0 0 1.4em #ffffffb0;
+}
+#touch [data-key='kick'] {
+  width: var(--k);
+  height: var(--k);
+  padding: calc(var(--k) * 0.17);
+  color: #fff6d2;
+  background:
+    radial-gradient(circle at 50% 120%, #ffe06a59, transparent 55%),
+    radial-gradient(circle at 50% 45%, #ffcf2112 45%, #ffcf2133 68%, #ffd84a80 100%);
+  box-shadow:
+    inset 0 0 0 0.18em #ffe58ac0,
+    inset 0 -0.35em 0.8em #ffcf2124,
+    0 0.35em 1.1em #071233;
+}
+#touch [data-key='kick'].pressed {
+  background: radial-gradient(circle at 50% 50%, #ffcf2155 30%, #ffd84ab0 100%);
+  box-shadow:
+    inset 0 0 0 0.22em #fff2b0,
+    0 0 1.2em #ffcf21a6;
+}
+#touch [data-key='kick'].hot {
+  /* power shot charged */
+  color: #fff;
+  box-shadow:
+    inset 0 0 0 0.2em #fff3a0,
+    0 0 1.3em 0.4em #ff6b0a;
+  animation: charge 0.5s ease-in-out alternate infinite;
+}
+@keyframes charge {
+  to {
+    box-shadow:
+      inset 0 0 0 0.2em #fff,
+      0 0 2em 0.75em #ffb21a;
+  }
+}
+/* Portrait on a phone: ask for landscape. */
+#rotate {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2.2vmin;
+  padding: 8vmin;
+  text-align: center;
+  background: radial-gradient(circle at 50% 38%, #1b4fae, #0b1938 72%);
+  font-size: 4.4vmin;
+}
+#rotate svg {
+  width: 42vmin;
+  height: 42vmin;
+  margin-bottom: 3vmin;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#rotate .screen {
+  fill: #43bdff;
+  stroke: none;
+}
+#rotate circle {
+  fill: #fff;
+  stroke: none;
+}
+#rotate .arc {
+  stroke: var(--yellow);
+}
+#rotate .phone {
+  transform-origin: 60px 60px;
+  animation: turn 2.4s ease-in-out infinite;
+}
+@keyframes turn {
+  0%,
+  20% {
+    rotate: 0deg;
+  }
+  50%,
+  80% {
+    rotate: 90deg;
+  }
+  100% {
+    rotate: 0deg;
+  }
+}
+#rotate strong {
+  font: italic 900 1.7em Kanit;
+  white-space: nowrap;
+  text-transform: uppercase;
+  text-shadow: 0 0.1em 0 #071233;
+}
+#rotate span {
+  opacity: 0.8;
+}
+@media (orientation: portrait) {
+  .touch #rotate {
+    display: flex;
+  }
 }
 body:not([data-phase='ready']) :is(#lobby, #pointer, #expand),
 body:not([data-phase='loading']) #loader,
@@ -563,14 +727,6 @@ body:not(.touch) #touch,
   #start {
     bottom: 2.72em;
     white-space: nowrap;
-  }
-  #touch {
-    bottom: 8em;
-  }
-  #touch button {
-    width: 10em;
-    height: 10em;
-    padding: 2.4em;
   }
   #panel {
     font-size: 1.46em;
@@ -615,10 +771,6 @@ body:not(.touch) #touch,
   #start {
     font-size: 3.33em;
     bottom: 2.25em;
-  }
-  #touch {
-    font-size: 1.18em;
-    bottom: 9vh;
   }
   .square {
     width: 5.5em;
@@ -665,12 +817,9 @@ body:not(.touch) #touch,
     font-size: 1.26em;
   }
   #touch {
-    bottom: 1.65em;
-  }
-  #touch button {
-    height: 8.7em;
-    width: 8.7em;
-    padding: 1.9em;
+    left: max(3.2em, env(safe-area-inset-left));
+    right: max(3.2em, env(safe-area-inset-right));
+    bottom: max(2em, env(safe-area-inset-bottom));
   }
 }
 .trophy {
@@ -683,7 +832,9 @@ body:not(.touch) #touch,
 @media (prefers-reduced-motion: reduce) {
   .trophy,
   #pointer,
-  .charged {
+  .charged,
+  #touch [data-key='kick'].hot,
+  #rotate .phone {
     animation: none;
   }
 }

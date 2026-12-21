@@ -19,10 +19,10 @@ const paths = {
     '<path stroke="none" fill="white" fill-rule="evenodd" d="M6.8 4h10.4c3.8 0 4.7 4 5.9 10.6 1.2 6.1-2.8 7.1-5.4 4.2l-2.3-2.6H8.6l-2.3 2.6C3.7 21.7-.3 20.7.9 14.6 2.1 8 3 4 6.8 4ZM6 7v2H4v2h2v2h2v-2h2V9H8V7Zm8.3 2a1.3 1.3 0 1 0 .01 2.6A1.3 1.3 0 0 0 14.3 9Zm3.5-2a1.3 1.3 0 1 0 .01 2.6A1.3 1.3 0 0 0 17.8 7Z"/>',
   pin: '<path fill="#ffcd1e" stroke="none" fill-rule="evenodd" d="M12 23S3 14.5 3 10a9 9 0 1 1 18 0c0 4.5-9 13-9 13Zm0-17a3.6 3.6 0 1 0 0 7.2A3.6 3.6 0 1 0 12 6"/>',
   lock: '<rect x="5" y="10" width="14" height="11" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/>',
-  left: '<path d="M11 4l-8 8 8 8M4 12h17" stroke-width="4"/>',
-  right: '<path d="M13 4l8 8-8 8M20 12H3" stroke-width="4"/>',
-  jump: '<path d="M4 11l8-8 8 8M12 4v17" stroke-width="4"/>',
-  kick: '<path d="M3 5l7 2-1 3q5 5 12 5l1 4q-7 4-21-3z" fill="currentColor"/><path d="M14 4l6-2m-3 6h5"/>',
+  left: '<path d="M15.5 5.5L8 12l7.5 6.5z" fill="currentColor" stroke-width="3"/>',
+  right: '<path d="M8.5 5.5L16 12l-7.5 6.5z" fill="currentColor" stroke-width="3"/>',
+  jump: '<path d="M5.5 14L12 6.5l6.5 7.5z" fill="currentColor" stroke-width="3"/><path d="M7.5 19h9" stroke-width="2.6"/>',
+  kick: '<circle cx="12" cy="12" r="9.4" fill="currentColor" stroke="none"/><path d="M12.00 8.60L15.23 10.95L14.00 14.75L10.00 14.75L8.77 10.95zM15.63 4.87L17.66 6.34L19.31 6.08A9.4 9.4 0 0 0 15.37 3.22zM19.90 13.25L19.13 15.63L19.88 17.12A9.4 9.4 0 0 0 21.39 12.49zM13.25 19.90L10.75 19.90L9.57 21.08A9.4 9.4 0 0 0 14.43 21.08zM4.87 15.63L4.10 13.25L2.61 12.49A9.4 9.4 0 0 0 4.12 17.12zM6.34 6.34L8.37 4.87L8.63 3.22A9.4 9.4 0 0 0 4.69 6.08z" fill="#14213f" stroke="#14213f" stroke-width=".8"/><path d="M12.00 8.60L12.00 2.60M15.23 10.95L20.94 9.10M14.00 14.75L17.53 19.60M10.00 14.75L6.47 19.60M8.77 10.95L3.06 9.10" stroke="#14213f" stroke-width="1"/>',
 }
 function icon(name) {
   return (
@@ -150,7 +150,7 @@ function controls(close = resume) {
     'help',
     'Controls',
     (touch
-      ? '<div class="instructions"><p>Use the left and right arrows to move.</p><p>Tap ↑ to jump and the yellow boot to kick.</p></div>'
+      ? '<div class="instructions"><p>Left thumb: ◀ ▶ to move, ▲ to jump. Slide between them without lifting.</p><p>Right thumb: the ball to kick.</p></div>'
       : '<div class="instructions"><p><kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd> &nbsp; Move</p><p><kbd>W</kbd> or <kbd>↑</kbd> &nbsp; Jump</p><p><kbd>Space</kbd> &nbsp; Kick</p></div>') +
       '<p>Defend the left goal. Jump into the ball for a header, or kick up close to lob it.</p><p>Land six kicks to charge a power shot. Your next kick fires it automatically. Hit your rival in the head with it to leave them seeing stars for 3 seconds.</p><p>No parking in your goal box: stand still there for 3 seconds and a countdown starts. Get out before it ends, or roots hold you until your rival scores. If both players take root, the match is a draw.</p><p>First to 7 wins!</p>',
     close,
@@ -258,6 +258,7 @@ function notify(e, p) {
   if (['kick', 'goal', 'power'].includes(e)) hud()
 }
 function start() {
+  landscape()
   resume()
   game = new Match(stage, notify)
   game.reset()
@@ -300,7 +301,7 @@ const mapping = {
   KeyK: 'kick',
 }
 function update() {
-  const held = new Set([...keys].map((k) => mapping[k]).concat([...pointers.values()]))
+  const held = new Set([...keys].map((k) => mapping[k]).concat([...pointers.values()].flat()))
   input.move = Number(held.has('right')) - Number(held.has('left'))
   input.kick = held.has('kick')
 }
@@ -334,22 +335,67 @@ window.addEventListener('keyup', (e) => {
   keys.delete(e.code)
   update()
 })
-for (const el of all('[data-key]')) {
-  const key = el.dataset.key
-  el.innerHTML = icon(key)
-  el.onpointerdown = (e) => {
-    e.preventDefault()
-    el.setPointerCapture(e.pointerId)
-    pointers.set(e.pointerId, key)
-    el.classList.add('pressed')
-    update()
-    if (key === 'kick') input.tap = true
-    if (key === 'jump') input.jump = true
+for (const el of all('[data-key]')) el.innerHTML = icon(el.dataset.key)
+// Touch: each finger holds a set of keys. On the d-pad a thumb can slide between bubbles without lifting,
+// and the corners between the jump bubble and an arrow press both at once.
+function press(id, held) {
+  const before = pointers.get(id) || []
+  if (held.includes('jump') && !before.includes('jump')) input.jump = true
+  if (held.includes('kick') && !before.includes('kick')) input.tap = true
+  if (held.length) pointers.set(id, held)
+  else pointers.delete(id)
+  const down = new Set([...pointers.values()].flat())
+  for (const b of all('[data-key]')) b.classList.toggle('pressed', down.has(b.dataset.key))
+  update()
+}
+const dpad = $('#dpad')
+function aim(e) {
+  const hit = []
+  let near = null,
+    best = Infinity
+  for (const b of dpad.querySelectorAll('button')) {
+    const r = b.getBoundingClientRect(),
+      pad = r.width * 0.2
+    const dx = e.clientX - (r.left + r.right) / 2,
+      dy = e.clientY - (r.top + r.bottom) / 2
+    if (e.clientX > r.left - pad && e.clientX < r.right + pad && e.clientY > r.top - pad && e.clientY < r.bottom + pad)
+      hit.push(b.dataset.key)
+    if (dx * dx + dy * dy < best) [best, near] = [dx * dx + dy * dy, b.dataset.key]
   }
-  el.onlostpointercapture = (e) => {
-    pointers.delete(e.pointerId)
-    el.classList.remove('pressed')
-    update()
+  // inside the pad's gaps, the closest bubble wins
+  return hit.length ? hit : [near]
+}
+dpad.onpointerdown = (e) => {
+  e.preventDefault()
+  dpad.setPointerCapture(e.pointerId)
+  press(e.pointerId, aim(e))
+}
+dpad.onpointermove = (e) => {
+  if (pointers.has(e.pointerId)) press(e.pointerId, aim(e))
+}
+dpad.onlostpointercapture = (e) => press(e.pointerId, [])
+const kick = $('[data-key="kick"]')
+kick.onpointerdown = (e) => {
+  e.preventDefault()
+  kick.setPointerCapture(e.pointerId)
+  press(e.pointerId, ['kick'])
+}
+kick.onlostpointercapture = (e) => press(e.pointerId, [])
+// Phones play in landscape: portrait shows the rotate screen and pauses the match.
+const portrait = matchMedia('(orientation: portrait)')
+portrait.addEventListener('change', () => {
+  if (!touch || !portrait.matches) return
+  clear()
+  pause()
+})
+async function landscape() {
+  if (!touch) return
+  try {
+    if (document.fullscreenEnabled && !document.fullscreenElement)
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+    await screen.orientation?.lock?.('landscape')
+  } catch {
+    // iOS Safari and desktop browsers refuse; the rotate screen covers portrait instead
   }
 }
 window.addEventListener('blur', () => {

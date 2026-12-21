@@ -8,6 +8,11 @@
     />
     <title>BallHead • World Tour</title>
     <link rel="icon" href="/ball.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#0b1938" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   </head>
   <body data-phase="loading">
     <canvas id="field" aria-label="BallHead three-dimensional soccer court"></canvas>
@@ -67,10 +72,11 @@
         <button id="help" class="tile"><span class="icon"></span>Controls</button>
       </div>
       <div id="touch">
-        <button data-key="left" aria-label="Left"></button
-        ><button data-key="right" aria-label="Right"></button>
-        <div></div>
-        <button data-key="jump" aria-label="Jump"></button><button data-key="kick" aria-label="Kick"></button>
+        <div id="dpad">
+          <button data-key="jump" aria-label="Jump"></button>
+          <button data-key="left" aria-label="Left"></button><button data-key="right" aria-label="Right"></button>
+        </div>
+        <button data-key="kick" aria-label="Kick"></button>
       </div>
       <div id="keyhint">
         <span><kbd>A</kbd> <kbd>D</kbd> Move</span><span><kbd>W</kbd> Jump</span
@@ -80,6 +86,19 @@
       <div id="overlay" hidden>
         <section id="panel" role="dialog" aria-modal="true" aria-labelledby="heading"></section>
       </div>
+    </div>
+    <div id="rotate" role="alert">
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <path class="arc" d="M30 26a44 44 0 0 1 64 8" />
+        <path class="arc" d="M88 26l6 8-10 2" />
+        <g class="phone">
+          <rect x="40" y="22" width="40" height="76" rx="8" />
+          <rect class="screen" x="45" y="31" width="30" height="58" rx="3" />
+          <circle cx="60" cy="93" r="2" />
+        </g>
+      </svg>
+      <strong>Rotate your phone</strong>
+      <span>BallHead plays in landscape</span>
     </div>
     <script type="module" src="/src/main.js"></script>
   </body>

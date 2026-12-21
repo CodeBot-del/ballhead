@@ -1,0 +1,10 @@
+{
+  "name": "BallHead • World Tour",
+  "short_name": "BallHead",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b1938",
+  "theme_color": "#0b1938",
+  "icons": [{ "src": "/ball.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

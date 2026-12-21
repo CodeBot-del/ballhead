@@ -12,10 +12,16 @@ Build with `npm run build`. Serve `dist/` from the root of a static website or r
 
 | Action | Keyboard | Touch |
 | --- | --- | --- |
-| Move | A / D or left / right | Direction buttons |
-| Jump | W or up | Up arrow |
-| Kick | Space or K | Yellow boot |
+| Move | A / D or left / right | ◀ ▶ bubbles, bottom left |
+| Jump | W or up | ▲ bubble above them |
+| Kick | Space or K | Ball bubble, bottom right |
 | Pause | Escape or P | Pause icon |
+
+On phones the game plays in landscape.
+- **Holding the phone upright** shows a "Rotate your phone" screen and pauses the match.
+- **Kick off** asks for full screen and a landscape lock. Android Chrome honours both; iOS Safari supports neither, so it relies on the rotate screen.
+- **Home screen install:** the web manifest asks for landscape full screen.
+- **Direction controls:** you can slide your thumb between the bubbles without lifting it. The corners between ▲ and an arrow press both at once, for a diagonal jump.
 
 Defend the left goal. Heads automatically redirect the ball on impact. Time your jump for a header. Kick from close range to lift the ball over your opponent, or kick in the air to drive it low. Hold kick for repeated swings. Every six successful foot kicks charge a power shot, which plays a brief slow-motion camera rush. A power shot that hits the other player's head leaves them dizzy for 3 seconds: stars circle their head and they cannot move, jump or kick. The goals stand taller than the players, so a high ball can drop in over a keeper who stays on the ground. Missing a swing preserves the charge.
 
