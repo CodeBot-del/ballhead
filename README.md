@@ -13,23 +13,28 @@ Build with `npm run build`. Serve `dist/` from the root of a static website or r
 | Action | Keyboard | Touch |
 | --- | --- | --- |
 | Move | A / D or left / right | ◀ ▶ bubbles, bottom left |
-| Jump | W or up | ▲ bubble, bottom right |
-| Kick | Space or K | Boot bubble, bottom right |
+| Jump | W or up | ▲ bubble, above the two kicks |
+| Lob | S, down or L | Blue arc bubble, bottom right |
+| Kick low | Space or K | Gold boot bubble, far bottom right |
 | Pause | Escape or P | Pause icon |
 
 On phones the game plays in landscape.
 - **Holding the phone upright** shows a "Rotate your phone" screen and pauses the match.
 - **Kick off** asks for full screen and a landscape lock. Android Chrome honours both; iOS Safari supports neither, so it relies on the rotate screen.
 - **Home screen install:** the web manifest asks for landscape full screen.
-- **Sliding:** on either side you can slide your thumb between bubbles without lifting it. The gap between ▲ and the boot presses both, for a jumping kick.
+- **Sliding:** on either side you can slide your thumb between bubbles without lifting it. The gap between two bubbles presses both, for example ▲ and the boot for a jumping kick.
 
-Defend the left goal. Heads automatically redirect the ball on impact. Time your jump for a header. Kick from close range to lift the ball over your opponent, or kick in the air to drive it low. Hold kick for repeated swings. Every six successful foot kicks charge a power shot, which plays a brief slow-motion camera rush. A power shot that hits the other player's head leaves them dizzy for 3 seconds: stars circle their head and they cannot move, jump or kick. The goals stand taller than the players, so a high ball can drop in over a keeper who stays on the ground. Missing a swing preserves the charge.
+Defend the left goal. Heads automatically redirect the ball on impact. Time your jump for a header. There are two kicks:
+- **Lob** always climbs to crossbar height, whatever height you strike it from, then drops. Chip it over a rival standing in front of you, or strike it nine to twelve metres out (from about the middle of your half to just past halfway) and it falls under the bar.
+- **Kick low** drives the ball along the turf. A standing rival blocks it with their legs, but it slips under a rival who has jumped. Struck in the air, it drives the ball down.
+
+Hold either button for repeated swings. Every six successful foot kicks, of either kind, charge a power shot, which plays a brief slow-motion camera rush. A power shot that hits the other player's head leaves them dizzy for 3 seconds: stars circle their head and they cannot move, jump or kick. The goals stand taller than the players, so a high ball can drop in over a keeper who stays on the ground. Missing a swing preserves the charge.
 
 No parking in the goal. If a player stands still inside their own goal box for 3 seconds, a 3-second countdown appears above their head. Step out of the box to cancel it. When it runs out, roots grow around the player's feet. A rooted player can still kick but cannot move or jump. The roots burst when the opponent scores. If both players are rooted at once, the match ends in a draw. This rule applies to the AI too.
 
 ## Project
 
-- `src/match.js` contains the fixed 120 Hz simulation, scoring, level definitions and AI. Later rivals run faster, aim more accurately, react sooner, predict further ahead and contest more aerial balls. `EASE` softens the first five rivals so a new player wins the first courts and the difficulty climbs from there: slower reactions and running, noisier reads, fewer jumps and kicks, softer shots and headers. `npm run simulate` plays a scripted striker against every rival to check the curve. `camp()` runs the goal-box countdown and rooting. `CHARGE`, `DAZE` and `BAR` set the power-shot charge, the dizzy time and the crossbar height.
+- `src/match.js` contains the fixed 120 Hz simulation, scoring, level definitions and AI. Later rivals run faster, aim more accurately, react sooner, predict further ahead and contest more aerial balls. `EASE` softens every rival but the last so a new player wins the first courts and the difficulty climbs from there: slower reactions and running, noisier reads, fewer jumps and kicks, softer shots and headers. `npm run simulate` plays a scripted striker against every rival to check the curve. The rival lobs over a striker planted close in front, or into the goal from range while its keeper is upfield, and drives otherwise. `camp()` runs the goal-box countdown and rooting. `LOB` and `DRIVE` set the two kicks' speeds. `CHARGE`, `DAZE` and `BAR` set the power-shot charge, the dizzy time and the crossbar height.
 - `src/render.js` animates the players, soccer ball and effects.
   - **Post-processing.** `src/post.js` renders each frame in three steps with a single multisampled buffer. First the scene draws into a half-float target. Then bloom runs at half resolution. Finally one pass to the screen adds the bloom, tone maps, and applies the colour grade and the power-shot effects.
   - **Adaptive quality.** The game holds its frame rate by lowering render resolution first, then turning off bloom, then reducing multisampling, and restores them when there's headroom. If a step doesn't speed things up, for example on a 30 Hz display or when the CPU is the bottleneck, it undoes the step and stops downgrading.

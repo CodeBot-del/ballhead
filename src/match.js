@@ -11,11 +11,15 @@ export const STEP = 1 / 120,
   // Inner edge of each goal box, and how long a player may stand still in their own box.
   BOX = GOAL - 2.17,
   IDLE = 3,
-  WARN = 3
+  WARN = 3,
+  // A lob always peaks at crossbar height, whatever height it was struck from, then drops: struck nine to
+  // twelve metres out it falls under the bar. A drive skims the turf and only a jump lets it under you.
+  LOB = 8.6,
+  DRIVE = 12.4
 // How much gentler than its level each early rival plays, so a new player wins the first courts and the
 // difficulty climbs from there. An eased rival reacts later, runs slower, aims looser, jumps and kicks less,
-// and shoots and heads the ball more softly. Courts from the sixth on play at their full level.
-export const EASE = [1.6, 1, 0.6, 0.45, 0.22]
+// and shoots and heads the ball more softly. Only the final court plays at its full level.
+export const EASE = [1.6, 1, 0.65, 0.6, 0.45, 0.25, 0.12]
 export const levels = [
   ['Palm Beach', 'Kai', 'coast', '#169fec', '#fff9bd', '#ffcb79'],
   ['Canyon Creek', 'Flint', 'desert', '#358fe6', '#ffedbd', '#ea8950'],
@@ -48,6 +52,7 @@ function player(s, energy) {
     warn: 0,
     rooted: false,
     dizzy: 0,
+    lob: false,
   }
 }
 export class Match {
@@ -65,7 +70,7 @@ export class Match {
     for (const [i, p] of (old || []).entries())
       if (p.rooted) Object.assign(this.players[i], { rooted: true, x: p.x })
     this.ball = { x: 0, y: 4.6, vx: rand() * 1.35, vy: 0, rotation: 0, spin: 0, hot: 0, owner: 0 }
-    this.ai = { move: 0, jump: false, kick: false, wait: 0.24 }
+    this.ai = { move: 0, jump: false, kick: false, lob: false, wait: 0.24 }
     this.phase = 'serve'
     this.time = 0.72
   }
@@ -98,7 +103,14 @@ export class Match {
       futureY > 2.45 &&
       Math.abs(dx - 0.17 * b.vx) < (save ? 2.6 : 2.02) &&
       Math.random() < (save ? 0.62 + 0.35 * skill : 0.26 + 0.69 * skill) * (1 - ease * 0.5)
-    ai.kick = dx > -0.24 && dx < 2.28 + skill * 0.2 && b.y - p.y < 1.7 && Math.random() < (0.53 + 0.46 * skill) * (1 - ease * 0.45)
+    const kick = dx > -0.24 && dx < 2.28 + skill * 0.2 && b.y - p.y < 1.7 && Math.random() < (0.53 + 0.46 * skill) * (1 - ease * 0.45)
+    // Lob over a striker planted close in front, or drop one into the far goal while its keeper is upfield;
+    // otherwise drive it low, which also beats a striker who has jumped.
+    const h = this.players[0],
+      blocked = h.x < p.x && p.x - h.x < 3 && h.y < 0.4,
+      deep = p.x + GOAL > 9 && p.x + GOAL < 12 && h.x > 3 - GOAL
+    ai.lob = kick && (blocked || deep) && Math.random() < 0.3 + 0.6 * skill
+    ai.kick = kick && !ai.lob
     return ai
   }
   step(dt, input) {
@@ -157,8 +169,10 @@ export class Match {
         p.vy = i ? 10.2 + 1.75 * skill : 12
         this.notify('jump', p)
       }
-      if ((cmd.kick || cmd.tap) && !p.cool && !p.dizzy) {
-        cmd.tap = false
+      const lob = cmd.lob || cmd.chip
+      if ((cmd.kick || cmd.tap || lob) && !p.cool && !p.dizzy) {
+        cmd.tap = cmd.chip = false
+        p.lob = !!lob
         p.kick = 0.285
         p.cool = 0.41
         p.power = p.energy >= CHARGE
@@ -246,8 +260,18 @@ export class Match {
         dy = b.y - p.y
       if (p.hit || dx < -0.32 || dx > 1.99 || dy < -0.32 || dy > 1.53 || p.kick < 0.065 || p.kick > 0.258)
         continue
-      b.vx = s * (p.power ? 19.5 : 11.6 + (p === a ? 1.6 : skill * 2 - this.soft * 2.6) + Math.max(0, s * p.vx) * 0.34)
-      b.vy = p.power ? 5.4 : p.y > 0.22 ? 2.8 : dx < 1.13 ? 10.7 : 7.3
+      const run = Math.max(0, s * p.vx)
+      if (p.power) {
+        b.vx = s * (19.5 + run * 0.34)
+        b.vy = 5.4
+      } else if (p.lob) {
+        b.vx = s * (LOB + run * 0.2)
+        b.vy = Math.sqrt(2 * 22 * Math.max(0.6, BAR - b.y))
+      } else {
+        b.vx = s * (DRIVE + (p === a ? 0.8 : skill * 2 - this.soft * 2.6) + run * 0.34)
+        // Down from a volley, or a little skip off the turf that settles into a roll.
+        b.vy = dy > 0.9 ? -3 : 1.2
+      }
       b.hot = p.power ? 0.68 : 0
       b.owner = p.s
       p.energy = p.power ? 0 : Math.min(CHARGE, p.energy + 1)
@@ -256,7 +280,8 @@ export class Match {
       return
     }
     for (const p of this.players) {
-      if (p.hit) continue
+      // Just after a touch the ball can't snag on the body it is leaving, but one fired straight back still hits.
+      if (p.hit && b.vx * p.s >= 0) continue
       for (const [h, r] of [
         [2.27, 1.01],
         [1, 0.53],

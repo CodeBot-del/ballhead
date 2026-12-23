@@ -22,6 +22,8 @@ const paths = {
   left: '<path d="M15.5 5.5L8 12l7.5 6.5z" fill="currentColor" stroke-width="3"/>',
   right: '<path d="M8.5 5.5L16 12l-7.5 6.5z" fill="currentColor" stroke-width="3"/>',
   jump: '<path d="M5.5 14L12 6.5l6.5 7.5z" fill="currentColor" stroke-width="3"/><path d="M7.5 19h9" stroke-width="2.6"/>',
+  // a ball struck up and over on a high arc
+  lob: '<path d="M6.6 14.4Q11.6 -3.4 18.3 10.6" stroke-width="2.6"/><path d="M19.8 13.7l.4-5.4-4.8 2.2z" fill="currentColor" stroke-width="1.6"/><circle cx="5.3" cy="18" r="4.1" fill="currentColor" stroke="none"/><path d="M5.3 16.2l1.75 1.27-.67 2.05H4.22l-.67-2.05z" fill="#14213f" stroke="none"/>',
   kick: '<path d="M2.8 16.2c-.3-2.6 0-5 .7-6.9.2-.6.8-1 1.4-1h3.6c.6 0 1 .3 1.3.8l.5.9c1.2 1.7 3.2 2.6 5.8 3l2.4.4c2.1.4 3.3 1.6 3.3 3.3 0 1-.8 1.8-1.8 1.8H4.4c-.8 0-1.5-.6-1.6-1.3z" fill="currentColor" stroke="currentColor" stroke-width="1.2"/><path d="M3 15.9h19" stroke="#14213f" stroke-width="1.3"/><path d="M10.4 10.2l1.8-1M11.8 11.4l1.7-1.1M13.4 12.3l1.6-1.1" stroke="#14213f" stroke-width="1.15"/><path d="M4.7 13.7c2.6-.4 5.3 0 8 1" stroke="#14213f" stroke-width="1.3"/><path d="M5 19.1v1.6M8.1 19.1v1.6M13.3 19.1v1.6M16.6 19.1v1.6M19.8 19v1.5" stroke-width="2.2"/>',
 }
 function icon(name) {
@@ -40,13 +42,15 @@ const touch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoint
 document.body.classList.toggle('touch', touch)
 const keys = new Set(),
   pointers = new Map()
-const input = { move: 0, jump: false, kick: false }
+const input = { move: 0, jump: false, kick: false, lob: false }
 const clear = () => {
   keys.clear()
   pointers.clear()
   input.jump = false
   input.kick = false
   input.tap = false
+  input.lob = false
+  input.chip = false
   input.move = 0
   all('.pressed').forEach((el) => el.classList.remove('pressed'))
 }
@@ -77,7 +81,7 @@ function hud() {
     Array.from(bar.children).forEach((seg, j) => seg.classList.toggle('on', j < size))
     bar.classList.toggle('charged', size === CHARGE)
   })
-  $('[data-key="kick"]').classList.toggle('hot', game.players[0].energy === CHARGE)
+  for (const b of all('[data-key="kick"], [data-key="lob"]')) b.classList.toggle('hot', game.players[0].energy === CHARGE)
 }
 function dialog(mode, title, html, close, action, handler) {
   clear()
@@ -150,9 +154,9 @@ function controls(close = resume) {
     'help',
     'Controls',
     (touch
-      ? '<div class="instructions"><p>Left thumb: ◀ ▶ to move.</p><p>Right thumb: ▲ to jump and the boot to kick. Slide between them without lifting.</p></div>'
-      : '<div class="instructions"><p><kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd> &nbsp; Move</p><p><kbd>W</kbd> or <kbd>↑</kbd> &nbsp; Jump</p><p><kbd>Space</kbd> &nbsp; Kick</p></div>') +
-      '<p>Defend the left goal. Jump into the ball for a header, or kick up close to lob it.</p><p>Land six kicks to charge a power shot. Your next kick fires it automatically. Hit your rival in the head with it to leave them seeing stars for 3 seconds.</p><p>No parking in your goal box: stand still there for 3 seconds and a countdown starts. Get out before it ends, or roots hold you until your rival scores. If both players take root, the match is a draw.</p><p>First to 7 wins!</p>',
+      ? '<div class="instructions"><p>Left thumb: ◀ ▶ to move.</p><p>Right thumb: ▲ to jump, the arc to lob and the boot to kick low. Slide between them without lifting.</p></div>'
+      : '<div class="instructions"><p><kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd> &nbsp; Move</p><p><kbd>W</kbd> or <kbd>↑</kbd> &nbsp; Jump</p><p><kbd>Space</kbd> or <kbd>K</kbd> &nbsp; Kick low</p><p><kbd>S</kbd> <kbd>↓</kbd> or <kbd>L</kbd> &nbsp; Lob</p></div>') +
+      '<p>Defend the left goal. A low kick skims the turf and slips under a rival who jumps. A lob always peaks at crossbar height: chip it over a rival, or drop it under the bar from around halfway. Jump into the ball for a header.</p><p>Land six kicks to charge a power shot. Your next kick, either kind, fires it. Hit your rival in the head with it to leave them seeing stars for 3 seconds.</p><p>No parking in your goal box: stand still there for 3 seconds and a countdown starts. Get out before it ends, or roots hold you until your rival scores. If both players take root, the match is a draw.</p><p>First to 7 wins!</p>',
     close,
     'Got it',
     close,
@@ -299,11 +303,15 @@ const mapping = {
   KeyW: 'jump',
   Space: 'kick',
   KeyK: 'kick',
+  KeyS: 'lob',
+  ArrowDown: 'lob',
+  KeyL: 'lob',
 }
 function update() {
   const held = new Set([...keys].map((k) => mapping[k]).concat([...pointers.values()].flat()))
   input.move = Number(held.has('right')) - Number(held.has('left'))
   input.kick = held.has('kick')
+  input.lob = held.has('lob')
 }
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape' || e.code === 'KeyP') {
@@ -329,6 +337,7 @@ window.addEventListener('keydown', (e) => {
   keys.add(e.code)
   update()
   if (mapping[e.code] === 'kick') input.tap = true
+  if (mapping[e.code] === 'lob') input.chip = true
   if (mapping[e.code] === 'jump') input.jump = true
 })
 window.addEventListener('keyup', (e) => {
@@ -337,11 +346,12 @@ window.addEventListener('keyup', (e) => {
 })
 for (const el of all('[data-key]')) el.innerHTML = icon(el.dataset.key)
 // Touch: each finger holds a set of keys. A thumb can slide between the bubbles of a pad without lifting,
-// and the gap between jump and kick presses both at once.
+// and the gap between two bubbles presses both at once.
 function press(id, held) {
   const before = pointers.get(id) || []
   if (held.includes('jump') && !before.includes('jump')) input.jump = true
   if (held.includes('kick') && !before.includes('kick')) input.tap = true
+  if (held.includes('lob') && !before.includes('lob')) input.chip = true
   if (held.length) pointers.set(id, held)
   else pointers.delete(id)
   const down = new Set([...pointers.values()].flat())

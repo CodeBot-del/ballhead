@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match, STEP, GOAL, BAR, R, CHARGE, DAZE, levels } from '../src/match.js'
 
+const still = { move: 0, jump: false, kick: false, lob: false, wait: 99 }
+
 function live(index = 0, notify) {
   const g = new Match(index, notify)
   g.reset()
@@ -65,6 +67,61 @@ test('a tap swings, a miss saves the charge, and six hits arm one power shot', (
     advance(g, 0.38)
   }
 })
+test('a lob peaks at crossbar height wherever it is struck, then drops; a drive stays low', () => {
+  for (const [y, style] of [[0.55, 'chip'], [1.4, 'chip'], [0.55, 'tap'], [1.4, 'tap']]) {
+    const g = live(),
+      p = g.players[0]
+    g.ai = { ...still }
+    Object.assign(p, { x: -6 })
+    Object.assign(g.players[1], { x: 7.4 })
+    Object.assign(g.ball, { x: p.x + 1.45, y, vx: 0, vy: 0 })
+    g.step(STEP, { move: 0, [style]: true })
+    // the boot meets the ball a few steps into the swing
+    while (g.ball.vx <= 0) g.step(STEP, { move: 0 })
+    let peak = 0,
+      at = 0
+    for (let k = 0; k < 120 && g.ball.vx > 0; k++) {
+      g.step(STEP, { move: 0 })
+      if (g.ball.y > peak) [peak, at] = [g.ball.y, g.ball.x - p.x]
+    }
+    if (style === 'chip') {
+      assert.ok(Math.abs(peak - BAR) < 0.15, 'lob peak ' + peak)
+      assert.ok(at > 5 && at < 7.5, 'lob peaks ' + at + ' m out')
+    } else assert.ok(peak < 1.5, 'drive peak ' + peak)
+  }
+})
+test('a lob struck nine to twelve metres out comes down under the bar', () => {
+  for (const d of [9.2, 10.5, 11.8]) {
+    const g = live(),
+      p = g.players[0]
+    g.ai = { ...still }
+    Object.assign(p, { x: GOAL - d })
+    Object.assign(g.ball, { x: p.x + 1.45, y: R, vx: 0, vy: 0 })
+    g.step(STEP, { move: 0, chip: true })
+    while (g.ball.vx <= 0) g.step(STEP, { move: 0 })
+    // follow it until just before the keeper, then project the last stretch to the goal line
+    while (g.ball.x < GOAL - 2.2) g.step(STEP, { move: 0 })
+    const b = g.ball,
+      t = (GOAL - b.x) / b.vx,
+      y = b.y + b.vy * t - 11 * t * t
+    assert.ok(b.vy < 0 && y > R && y < BAR - 0.3, d + ' m: crosses at ' + y)
+  }
+})
+test('a drive fired straight back at a player who just touched the ball still hits them', () => {
+  const events = []
+  const g = live(7, (e, who) => events.push([e, who?.s]))
+  const [p, rival] = g.players
+  g.ai = { ...still }
+  Object.assign(p, { x: 2 })
+  Object.assign(rival, { x: 4.6 })
+  Object.assign(g.ball, { x: p.x + 1.1, y: R, vx: 0, vy: 0 })
+  g.step(STEP, { move: 0, tap: true })
+  while (g.ball.vx <= 0) g.step(STEP, { move: 0 })
+  rival.hit = 0.115 // as if the rival had touched it a moment ago
+  advance(g, 0.15)
+  assert.ok(events.some(([e, s]) => e === 'bump' && s === -1))
+  assert.ok(g.ball.vx < 0)
+})
 test('a charged miss retains power', () => {
   const g = live()
   g.players[0].energy = CHARGE
@@ -118,7 +175,7 @@ test('every opponent can finish a full game against a moving player', () => {
   try {
     for (let i = 0; i < levels.length; i++) {
       const g = live(i)
-      for (let k = 0; k < 120 * 300 && g.phase !== 'over'; k++) {
+      for (let k = 0; k < 120 * 600 && g.phase !== 'over'; k++) {
         const p = g.players[0],
           b = g.ball
         g.step(STEP, {

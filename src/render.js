@@ -828,17 +828,20 @@ export class View {
       parts.Head.rotation.x = clamp((2 - (ready ? 1.7 : b.y)) * 0.058, -0.16, 0.12) + 0.04 * idle + p.flash
       parts.Head.rotation.z = 0.044 * cos(t * 2.3 + i) + daze * 0.17 * sin(t * 5.2 + i + 1.2)
       parts.Head.rotation.x += daze * (0.12 * cos(t * 5.2 + i) - 0.06)
-      const k = sin((p.kick / 0.285) * PI)
+      const k = sin((p.kick / 0.285) * PI),
+        // a lob scoops: the boot swings higher and the body leans back into it
+        scoop = p.lob ? k : 0
+      body.rotation.z += p.s * scoop * 0.09
       for (const side of ['L', 'R']) {
         const s = side === 'L' ? -1 : 1,
           arm = parts['Arm' + side],
           boot = parts['Boot' + side]
         arm.rotation.z = s * (win ? 2.37 : 0.11 + 0.095 * idle + 0.48 * k + 0.16 * y + tug * (1.1 + 0.4 * sin(t * 17 + s)) + daze * (0.3 + 0.22 * sin(t * 5.2 + s * 1.7)))
         arm.rotation.x = s * stride * 0.79
-        boot.rotation.x = -s * stride * 0.93 - (s < 0 ? k * 1.64 : k * -0.42) - y * 0.19 * s
+        boot.rotation.x = -s * stride * 0.93 - (s < 0 ? k * 1.64 + scoop * 0.5 : k * -0.42) - y * 0.19 * s
         boot.position.z = s < 0 ? k * 0.48 : 0
         boot.position.x = s * 0.28 + (s < 0 ? k * 0.81 : 0)
-        boot.position.y = 0.63 + Math.abs(stride) * 0.085
+        boot.position.y = 0.63 + Math.abs(stride) * 0.085 + (s < 0 ? scoop * 0.22 : 0)
       }
       this.expression(this.actors[i], i, p, match, t, dt)
       const shadow = this.shadows[i]

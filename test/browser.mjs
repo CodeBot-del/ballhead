@@ -36,7 +36,10 @@ try {
   await by('[data-key="jump"]').tap()
   await page.waitForFunction(() => window.testMatch().players[0].y > 0.2)
   await by('[data-key="kick"]').tap()
-  await page.waitForFunction(() => window.testMatch().players[0].kick > 0)
+  await page.waitForFunction(() => window.testMatch().players[0].kick > 0 && !window.testMatch().players[0].lob)
+  await page.waitForFunction(() => window.testMatch().players[0].cool === 0)
+  await by('[data-key="lob"]').tap()
+  await page.waitForFunction(() => window.testMatch().players[0].kick > 0 && window.testMatch().players[0].lob)
   // Turning a phone upright pauses the match behind the rotate screen.
   await page.setViewportSize({ width: 540, height: 960 })
   await by('#rotate').waitFor()
