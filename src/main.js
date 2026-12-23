@@ -411,11 +411,34 @@ document.addEventListener('visibilitychange', () => {
 })
 window.addEventListener('resize', () => {
   if (view) {
-    view.resize()
+    view.resizeSoon()
     if (paused) view.draw(game, clock, 0)
   }
 })
+// Phones with 120 Hz screens draw at 60 fps: it plays the same (the physics runs at a fixed 120 Hz either
+// way) and halves the GPU's work, the battery drain and the heat. A refresh is skipped only when it comes
+// sooner than a 60 fps frame is due, so a phone that slows down (when it warms up, say) still draws every
+// frame it can instead of dropping to 40 fps. Slower screens, 90 Hz included, draw every refresh.
+const pace = { gaps: new Float32Array(60), n: 0, last: 0, drawn: 0, wait: 0 }
+function paced(ms) {
+  if (!view.mobile) return true
+  const gap = ms - pace.last
+  pace.last = ms
+  if (gap > 0 && gap < 50) pace.gaps[pace.n++ % 60] = gap
+  // the refresh interval is the shortest gap the screen keeps giving, skipped refreshes included
+  if (pace.n >= 60 && pace.n % 60 === 0) {
+    const refresh = [...pace.gaps].sort((a, b) => a - b)[6]
+    pace.wait = refresh < 10 ? 1000 / 60 - refresh / 2 : 0
+  }
+  if (ms - pace.drawn < pace.wait) return false
+  pace.drawn = ms
+  return true
+}
 function frame(ms) {
+  if (!paced(ms)) {
+    requestAnimationFrame(frame)
+    return
+  }
   let dt = Math.min(0.08, (ms - prev) * 0.001)
   prev = ms
   if (!paused && document.body.dataset.phase !== 'loading') {

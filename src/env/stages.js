@@ -133,7 +133,7 @@ export const STAGES = [
     },
     water: { shore: -8.2, shallow: '#2fd8cc', deep: '#0a64b8', sky: '#bde6ff', wave: 0.05, spark: 0.5, glint: 0.22 },
     grade: { saturation: 1.1, contrast: 1.04, vignette: 0.28, tint: [1.02, 1.0, 0.97] },
-    bloom: { strength: 0.22, radius: 0.4, threshold: 1.25 },
+    bloom: { strength: 0.14, radius: 0.25, threshold: 1.55 },
     build(k) {
       const shade = k.mat({ side: T.DoubleSide, sway: 1 })
       k.place('palm_a', [[-11.8, -6.8, 1.0, 0.35], [12.9, -7.4, 1.08, Math.PI + 0.3], [-19, -12.5, 1.2, 0.9], [24, -15, 1.3, 2.5], [-31, -18, 1.4, 0.2]], { material: shade, shadow: true })
@@ -208,7 +208,7 @@ export const STAGES = [
     },
     water: { shore: -11.2, far: -14.4, depth: 4.6, shallow: '#58c2b8', deep: '#2a8a98', sky: '#bcd8ee', wave: 0.015, spark: 1.4, foamColor: '#fff4e4', foam: 0.8 },
     grade: { saturation: 1.12, contrast: 1.05, vignette: 0.32, tint: [1.04, 0.99, 0.94] },
-    bloom: { strength: 0.24, radius: 0.45, threshold: 1.2 },
+    bloom: { strength: 0.16, radius: 0.25, threshold: 1.5 },
     build(k) {
       const red = '#fff0e6'
       k.place('mesa_a', [[-30, -48, 2.3, 0.5], [36, -64, 3.0, 2], [-75, -150, 6, 1], [85, -180, 7, 3]], { sink: -0.4 })
@@ -258,7 +258,7 @@ export const STAGES = [
       wear: [[-7.2, 0, 1.4, 1.2, '#8a7a4a', 0.35], [7.2, 0, 1.4, 1.2, '#8a7a4a', 0.35], [0, 0, 1.2, 0.8, '#8a7a4a', 0.25]],
     },
     grade: { saturation: 1.1, contrast: 1.04, vignette: 0.26, tint: [1.0, 1.01, 1.0] },
-    bloom: { strength: 0.22, radius: 0.4, threshold: 1.25 },
+    bloom: { strength: 0.14, radius: 0.25, threshold: 1.55 },
     build(k) {
       const pines = []
       for (let i = 0; i < 170; i++) {
@@ -312,7 +312,7 @@ export const STAGES = [
     },
     water: { shore: -6.7, shallow: '#28367a', deep: '#141844', sky: '#4a3a8a', wave: 0.04, spark: 0.5, foam: 0.25, foamColor: '#a8b0e8', sunDir: [0.1, 0.05, -1], sunColor: '#ff9a6a', y: -0.45 },
     grade: { saturation: 1.12, contrast: 1.06, vignette: 0.36, tint: [1.0, 0.98, 1.04] },
-    bloom: { strength: 0.6, radius: 0.5, threshold: 0.85 },
+    bloom: { strength: 0.39, radius: 0.25, threshold: 1.15 },
     build(k) {
       // pier edge
       const wall = new T.Mesh(new T.BoxGeometry(400, 1.2, 0.5), new T.MeshStandardMaterial({ color: '#3a3456', roughness: 0.8 }))
@@ -401,7 +401,7 @@ export const STAGES = [
     },
     water: { ice: true, shore: -8.4, shallow: '#9cc8ec', deep: '#5a8cc8', sky: '#c8a8e0', foamColor: '#eef3ff', spark: 1.4, depth: 60, y: -0.05 },
     grade: { saturation: 1.1, contrast: 1.08, vignette: 0.34, tint: [0.99, 0.99, 1.04] },
-    bloom: { strength: 0.45, radius: 0.5, threshold: 0.95 },
+    bloom: { strength: 0.29, radius: 0.25, threshold: 1.25 },
     build(k) {
       const near = [[-11.6, -6.9, 1.1, 1], [-14.2, -9.2, 1.4, 2], [12.8, -7.4, 1.2, 3], [16, -9.8, 1.5, 0.5], [-19, -8, 1.3, 2], [21, -8.6, 1.4, 1], [-24, -11, 1.6, 0], [27, -12, 1.7, 2]]
       const far = []
@@ -479,7 +479,7 @@ export const STAGES = [
       wear: [[0, 0, 2.6, 1.6, '#c8b48a', 0.25]],
     },
     grade: { saturation: 1.1, contrast: 1.03, vignette: 0.26, tint: [1.02, 0.99, 1.01] },
-    bloom: { strength: 0.22, radius: 0.45, threshold: 1.2 },
+    bloom: { strength: 0.14, radius: 0.25, threshold: 1.5 },
     build(k) {
       k.place('torii', [[0, -11, 1.25, 0]], { shadow: true })
       const near = [[-12, -7.6, 1.0, 0.3], [12.6, -8.2, 1.1, 2.2], [-17.8, -13, 1.25, 1], [18.8, -14, 1.25, 3], [-7, -18, 1.1, 2], [8, -20, 1.15, 0.5]]
@@ -535,7 +535,7 @@ export const STAGES = [
     },
     water: { shore: -8.4, shallow: '#c86a5e', deep: '#3a2458', sky: '#ff9a7a', foamColor: '#ffd8c0', sunColor: '#ffb070', wave: 0.05, spark: 1.6 },
     grade: { saturation: 1.12, contrast: 1.07, vignette: 0.38, tint: [1.04, 0.98, 0.97] },
-    bloom: { strength: 0.42, radius: 0.5, threshold: 1.05 },
+    bloom: { strength: 0.27, radius: 0.25, threshold: 1.35 },
     build(k) {
       const vmat = propMaterial({ mode: 'none', glow: 'lava', glowI: 1.8 })
       k.place('volcano', [[-14, -210, 4.3, 0.6]], { y: -2, material: vmat, noCull: true })
@@ -584,7 +584,7 @@ export const STAGES = [
       wear: [[-7.2, 0, 1.4, 1.2, '#7a8a4a', 0.3], [7.2, 0, 1.4, 1.2, '#7a8a4a', 0.3]],
     },
     grade: { saturation: 1.12, contrast: 1.07, vignette: 0.38, tint: [0.99, 0.99, 1.04] },
-    bloom: { strength: 0.65, radius: 0.5, threshold: 0.85 },
+    bloom: { strength: 0.42, radius: 0.25, threshold: 1.15 },
     build(k) {
       const stands = [
         { p: [0, 0, -9.2], s: [1.25, 1.1, 1.1], r: 0 },

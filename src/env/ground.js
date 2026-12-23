@@ -272,6 +272,8 @@ export function makeGround(cfg) {
   const normal = normalFrom(detail, cfg.bump ?? 2.5)
   const field = fieldTexture(cfg)
   const mat = new T.MeshStandardMaterial({ roughness: cfg.rough ?? 0.95, metalness: 0 })
+  // the shader gets these through onBeforeCompile, so the court's dispose() is told about them here
+  mat.userData.textures = [detail, normal, field]
   const uni = {
     uDetail: { value: detail },
     uDetailN: { value: normal },

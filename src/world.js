@@ -169,14 +169,22 @@ export async function buildWorld(scene, stage, renderer, { mobile = false } = {}
       scene.remove(root)
       scene.environment = null
       envRT.dispose()
+      // the lights' shadow maps, every instanced mesh's per-instance buffers and every texture a material
+      // holds go with the court; cached prop geometry and kept textures stay for the next visit
+      sun.dispose()
+      rim.dispose()
+      const free = (t) => t?.isTexture && !t.userData?.keep && t.dispose()
       root.traverse((o) => {
-        if (o.isMesh || o.isPoints || o.isSprite) {
+        if (o.isMesh || o.isPoints || o.isSprite || o.isLine) {
+          if (o.isInstancedMesh) o.dispose()
           if (!o.userData.shared) o.geometry?.dispose?.()
           const mats = Array.isArray(o.material) ? o.material : [o.material]
           for (const m of mats) {
-            for (const k of ['map', 'normalMap']) if (m?.[k] && !m[k].userData?.keep) m[k].dispose()
-            m?.uniforms && Object.values(m.uniforms).forEach((u) => u.value?.isTexture && !u.value.userData?.keep && u.value.dispose())
-            m?.dispose?.()
+            if (!m) continue
+            for (const v of Object.values(m)) free(v)
+            if (m.uniforms) for (const u of Object.values(m.uniforms)) free(u.value)
+            for (const t of m.userData.textures || []) free(t)
+            m.dispose()
           }
         }
       })

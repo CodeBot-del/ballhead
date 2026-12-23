@@ -3,8 +3,9 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 
 // The frame in three steps, with one multisampled buffer:
-// 1. the scene renders into a half-float MSAA target;
-// 2. bloom extracts, blurs and composites the highlights at half resolution and keeps them to itself;
+// 1. the scene renders into an MSAA HDR target, packed as 11/11/10-bit floats where the device can
+//    render to them (half the memory traffic of half floats), and its depth is never resolved;
+// 2. bloom extracts, blurs and composites the highlights at quarter resolution and keeps them to itself;
 // 3. one pass to the screen adds the bloom, tone maps, converts to sRGB and grades.
 // NaN and infinity from the HDR target are scrubbed wherever the scene is read, so one bad pixel can't
 // smear a black hole through the bloom.
@@ -14,16 +15,55 @@ const scrub = /* glsl */ `
     return bad ? vec3(0.0) : min(c.rgb, vec3(64.0));
   }`
 
-// Bloom that stops after compositing its mips: the final pass adds the result, so the full-resolution
-// scene target is never blended into (and never resolved) again.
+// Bloom at quarter resolution that stops after compositing its mips: the final pass adds the result, so
+// the full-resolution scene target is never blended into again. The highlights are pulled straight from
+// the full frame through a 4x4 box filter (four bilinear taps), so small bright details don't flicker.
+// Each mip's blur is half as many texels wide as UnrealBloomPass's at half resolution, which keeps the
+// glow's reach on screen the same for about a sixth of the work, and all five blurs share one program.
+const KERNELS = [3, 5, 7, 9, 11],
+  PAIRS = 5
 class Bloom extends UnrealBloomPass {
   constructor(...args) {
     super(...args)
     const hp = this.materialHighPassFilter
-    hp.fragmentShader = hp.fragmentShader
-      .replace('void main() {', scrub + '\nvoid main() {')
-      .replace('vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = vec4( scrub( texture2D( tDiffuse, vUv ) ), 1.0 );')
+    hp.uniforms.uTexel = { value: new T.Vector2(1, 1) }
+    hp.uniforms.uGain = { value: new T.Vector3(1, 1, 1) }
+    // Each bilinear tap is thresholded before the four are averaged, so a thin bright line keeps its glow.
+    hp.fragmentShader = /* glsl */ `
+      #include <common>
+      uniform sampler2D tDiffuse;
+      uniform float luminosityThreshold, smoothWidth;
+      uniform vec2 uTexel;
+      uniform vec3 uGain;
+      varying vec2 vUv;
+      ${scrub}
+      vec3 bright(vec2 uv) {
+        vec3 c = scrub(texture2D(tDiffuse, uv)) * uGain;
+        return c * smoothstep(luminosityThreshold, luminosityThreshold + smoothWidth, luminance(c));
+      }
+      void main() {
+        vec3 c = bright(vUv - uTexel) + bright(vUv + uTexel) + bright(vUv + vec2(uTexel.x, -uTexel.y)) +
+          bright(vUv + vec2(-uTexel.x, uTexel.y));
+        gl_FragColor = vec4(0.25 * c, 1.0);
+      }`
     hp.needsUpdate = true
+    for (const m of this.separableBlurMaterials) m.dispose()
+    this.separableBlurMaterials = KERNELS.map((k) => {
+      const m = this._getSeparableBlurMaterial(k),
+        u = m.uniforms,
+        pairs = u.gaussianOffsets.value.length
+      u.pairs = { value: pairs }
+      while (u.gaussianOffsets.value.length < PAIRS) u.gaussianOffsets.value.push(0), u.gaussianWeights.value.push(0)
+      m.defines.KERNEL_PAIRS = PAIRS
+      m.fragmentShader = m.fragmentShader
+        .replace('uniform vec2 direction;', 'uniform vec2 direction;\nuniform int pairs;')
+        .replace('for ( int i = 0; i < KERNEL_PAIRS; i ++ ) {', 'for ( int i = 0; i < KERNEL_PAIRS; i ++ ) {\n\t\t\t\t\t\tif ( i >= pairs ) break;')
+      return m
+    })
+  }
+  setSize(w, h) {
+    this.highPassUniforms.uTexel.value.set(1 / w, 1 / h)
+    super.setSize(Math.round(w / 2), Math.round(h / 2))
   }
   draw(renderer, input) {
     renderer.setClearColor(this.clearColor, 0)
@@ -78,6 +118,7 @@ const FinalShader = {
     uPunch: { value: 0 },
     uFlash: { value: 0 },
     uCenter: { value: new T.Vector2(0.5, 0.5) },
+    uGain: { value: new T.Vector3(1, 1, 1) },
   },
   vertexShader: /* glsl */ `
     precision highp float;
@@ -93,13 +134,14 @@ const FinalShader = {
     uniform float uBloom, uSat, uContrast, uVignette, uTime, uAspect, uPunch, uFlash;
     uniform vec3 uTint;
     uniform vec2 uCenter;
+    uniform vec3 uGain;
     varying vec2 vUv;
     #include <tonemapping_pars_fragment>
     #include <colorspace_pars_fragment>
     ${scrub}
     // HDR scene plus bloom, tone mapped and encoded for display
     vec3 display(vec2 uv) {
-      vec3 hdr = scrub(texture2D(tScene, uv)) + uBloom * texture2D(tBloom, uv).rgb;
+      vec3 hdr = scrub(texture2D(tScene, uv)) * uGain + uBloom * texture2D(tBloom, uv).rgb;
       return sRGBTransferOETF(vec4(NeutralToneMapping(hdr), 1.0)).rgb;
     }
     void main() {
@@ -128,10 +170,21 @@ const FinalShader = {
 export class Post {
   constructor(renderer, samples = 4) {
     this.renderer = renderer
-    this.target = new T.WebGLRenderTarget(16, 16, { type: T.HalfFloatType, samples })
+    const packed = renderer.extensions.has('EXT_color_buffer_float')
+    this.target = new T.WebGLRenderTarget(
+      16,
+      16,
+      packed ? { type: T.UnsignedInt101111Type, format: T.RGBFormat, samples } : { type: T.HalfFloatType, samples },
+    )
+    this.target.resolveDepthBuffer = false
+    // The packed format rounds toward zero, losing half a step on average: 6 mantissa bits in red and
+    // green, 5 in blue. Reading it back with that half step restored keeps the colours exact.
+    const gain = packed ? [1 + 1 / 128, 1 + 1 / 128, 1 + 1 / 64] : [1, 1, 1]
     this.bloom = new Bloom(new T.Vector2(256, 256), 0.35, 0.55, 0.9)
     this.final = new T.RawShaderMaterial({ ...FinalShader, uniforms: T.UniformsUtils.clone(FinalShader.uniforms), depthTest: false, depthWrite: false })
     this.grade = { uniforms: this.final.uniforms }
+    this.final.uniforms.uGain.value.set(...gain)
+    this.bloom.highPassUniforms.uGain.value.set(...gain)
     this.quad = new FullScreenQuad(this.final)
     this.black = new T.DataTexture(new Uint8Array(4), 1, 1)
     this.black.needsUpdate = true

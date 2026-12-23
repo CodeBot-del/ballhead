@@ -130,7 +130,7 @@ function tintedLid(geo, color) {
 }
 function eyelids(head, color, [ex, ey, ez, er]) {
   const geos = LIDS.map((g) => tintedLid(g, color))
-  return [-1, 1].map((s) => {
+  const lids = [-1, 1].map((s) => {
     const eye = new T.Group()
     eye.position.set(s * ex, ey - 1.72, ez)
     eye.rotation.z = s * 0.09
@@ -143,6 +143,8 @@ function eyelids(head, color, [ex, ey, ez, er]) {
     head.add(eye)
     return { s, slant, upper, lower }
   })
+  lids.geos = geos
+  return lids
 }
 // upper/lower: 0 open .. 1 closed; slant > 0 drops the inner corners (anger), < 0 the outer (sorrow).
 // skew closes one eye more than the other.
@@ -208,7 +210,7 @@ async function striker(i) {
     head.userData.eye || [0.357, 2.13, 0.772, 0.24],
   )
   const mood = { w: { Happy: 0, Angry: 0, Sad: 0, Focus: 0, Dizzy: 0 }, lid: [0, 0, 0], blink: 0, next: 1 + Math.random() * 3, emote: null, until: 0, power: 1, shown: '' }
-  return { body, parts, face, lids, mood }
+  return { body, parts, face, lids, mood, own: lids.geos }
 }
 // Apply mood weights to the face morphs and eyelids.
 function pose(a, w, blink = 0) {
@@ -497,7 +499,7 @@ export class View {
     this.mobile = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1
     this.scale = 1
     this.level = 2 // 2 full, 1 no bloom, 0 no bloom and 2x MSAA
-    this.frames = { n: 0, sum: 0, good: 0, cool: 2, need: 4, raised: false, floor: false, check: null }
+    this.frames = { n: 0, sum: 0, good: 0, cool: 2, need: 4, raised: false, floor: false, bloomless: false, check: null }
     this.ball = football()
     this.scene.add(this.ball)
     this.glowMap = paint(128, 128, (c) => {
@@ -584,7 +586,10 @@ export class View {
   async load(stage) {
     // strikers and the court's props download together
     const [actors] = await Promise.all([Promise.all([striker(0), striker(stage + 1)]), prefetchWorld(stage)])
-    this.actors.forEach((a) => this.scene.remove(a.body))
+    for (const a of this.actors) {
+      this.scene.remove(a.body)
+      for (const g of a.own) g.dispose() // its tinted eyelids; the model's own geometry is cached
+    }
     this.actors = actors
     this.world?.dispose()
     this.world = null
@@ -610,6 +615,7 @@ export class View {
       // drawn at twice the avatar size: the canvas has no antialiasing, so the downscale smooths the edges
       this.renderer.setPixelRatio(1)
       this.renderer.setSize(384, 384, false)
+      this.size = null
       // One portrait per mood, so the scoreboard reacts with the players.
       a.portraits = {}
       for (const m of ['', 'Happy', 'Angry', 'Sad', 'Dizzy']) {
@@ -665,9 +671,14 @@ export class View {
     this.placeCamera(0, 0)
     const budget = this.mobile ? 1.6e6 : 3.6e6 // rendered pixels at full scale
     const ratio = Math.max(0.5, Math.min(devicePixelRatio, 1.65, Math.sqrt(budget / (w * h))) * this.scale)
-    this.renderer.setPixelRatio(ratio)
-    this.renderer.setSize(w, h, false)
-    this.post.setSize(Math.round(w * ratio), Math.round(h * ratio))
+    // Resizing clears the canvas, so it only happens when the size really changes.
+    const size = `${w}x${h}@${ratio}`
+    if (size !== this.size) {
+      this.size = size
+      this.renderer.setPixelRatio(ratio)
+      this.renderer.setSize(w, h, false)
+      this.post.setSize(Math.round(w * ratio), Math.round(h * ratio))
+    }
     this.grade.uniforms.uAspect.value = aspect
     const px = (h * ratio) / (2 * Math.tan(T.MathUtils.degToRad(FOV / 2)))
     this.world?.setScale(px)
@@ -759,6 +770,10 @@ export class View {
     }
   }
   draw(match, t, dt) {
+    if (this.pending) {
+      this.pending = false
+      this.resize()
+    }
     const { players, ball: b, phase } = match
     const ready = phase === 'ready'
     this.shake = Math.max(0, this.shake - dt)
@@ -872,8 +887,13 @@ export class View {
     })
     if (b.hot && dt) this.burst(b.x, y, 3, ['#ff6b14', '#ffcf18'], 0.39)
     this.rootsUpdate(players, t, dt)
-    this.fx = this.fx.filter((f) => f.life > 0).slice(-190)
-    const obj = new T.Object3D()
+    // drop spent particles in place and keep the newest 190, without new arrays or objects every frame
+    const live = this.fx
+    let n = 0
+    for (const f of live) if (f.life > 0) live[n++] = f
+    live.length = n
+    if (n > 190) live.splice(0, n - 190)
+    const obj = (this.dummy ??= new T.Object3D())
     this.puffs.count = this.fx.length
     this.fx.forEach((f, i) => {
       f.life -= dt
@@ -941,8 +961,11 @@ export class View {
       r.group.rotation.z = sin(t * 21) * 0.012 * Math.pow(Math.max(0, sin(t * 2.6 + i)), 3)
     }
     // flying root chunks after a release
-    const obj = new T.Object3D()
-    this.chunks = this.chunks.filter((c) => (c.life -= dt) > 0)
+    const obj = (this.dummy ??= new T.Object3D())
+    const chunks = this.chunks
+    let n = 0
+    for (const c of chunks) if ((c.life -= dt) > 0) chunks[n++] = c
+    chunks.length = n
     this.chunks.forEach((c, j) => {
       c.v.y -= 16 * dt
       c.p.addScaledVector(c.v, dt)
@@ -1064,9 +1087,10 @@ export class View {
       a.avatar.src = a.portraits[shown]
     }
   }
-  // Hold the frame rate by trading sharpness first, then bloom, then multisampling, and earn them back when
-  // there is headroom. A step that doesn't speed things up (a 30 Hz display, or a CPU-bound frame) is undone
-  // and downgrading stops, so the game never looks worse for nothing.
+  // Hold the frame rate by giving up bloom first, then sharpness, then multisampling, and earn them back in
+  // reverse when there is headroom: a crisp frame matters more than glow. If dropping bloom doesn't help it
+  // comes back and sharpness goes next; any other step that doesn't speed things up (a 30 Hz display, or a
+  // CPU-bound frame) is undone and downgrading stops, so the game never looks worse for nothing.
   adapt(dt) {
     const f = this.frames
     if (!dt || dt > 0.25) return
@@ -1076,10 +1100,11 @@ export class View {
     const avg = f.sum / f.n
     f.n = f.sum = 0
     if (f.check) {
-      const { scale, level, before } = f.check
+      const { scale, level, before, bloom } = f.check
       f.check = null
       if (avg > before * 0.95) {
-        f.floor = true
+        if (bloom) f.bloomless = true
+        else f.floor = true
         this.setQuality(scale, level)
         return
       }
@@ -1087,19 +1112,23 @@ export class View {
     if (f.cool > 0) return void f.cool--
     if (avg > 1 / 50 && !f.floor) {
       f.good = 0
-      f.check = { scale: this.scale, level: this.level, before: avg }
+      f.check = { scale: this.scale, level: this.level, before: avg, bloom: false }
       if (f.raised) f.need = Math.min(64, f.need * 2) // that last upgrade was too much: wait longer next time
       f.raised = false
-      if (this.scale > 0.62) this.setQuality(this.scale * 0.85, this.level)
-      else if (this.level > 0) this.setQuality(this.scale, this.level - 1)
+      if (this.level === 2 && !f.bloomless) {
+        f.check.bloom = true
+        this.setQuality(this.scale, 1)
+      } else if (this.scale > 0.62) this.setQuality(this.scale * 0.85, this.level)
+      else if (this.level > 0) this.setQuality(this.scale, 0)
       else f.check = null
     } else if (avg < 1 / 57 && (this.scale < 1 || this.level < 2)) {
       if (++f.good < f.need) return
       f.good = 0
       f.raised = true
       f.cool = 1
-      if (this.level < 2) this.setQuality(this.scale, this.level + 1)
-      else this.setQuality(Math.min(1, this.scale * 1.1), this.level)
+      if (this.level === 0) this.setQuality(this.scale, 1)
+      else if (this.scale < 1) this.setQuality(Math.min(1, this.scale * 1.1), this.level)
+      else this.setQuality(this.scale, 2)
     } else f.good = 0
   }
   setQuality(scale, level) {
@@ -1108,7 +1137,12 @@ export class View {
     this.post.samples = level === 0 ? 2 : 4
     if (scale !== this.scale) {
       this.scale = scale
-      this.resize()
+      this.resizeSoon()
     }
+  }
+  // Resize just before the next render, never after one: resizing clears the canvas, and a cleared canvas
+  // left on screen flashes the page background for a frame.
+  resizeSoon() {
+    this.pending = true
   }
 }

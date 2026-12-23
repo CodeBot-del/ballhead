@@ -188,8 +188,8 @@ export function makeClouds(geos, cfg) {
           const lim = -z * 0.85
           if (it.p[0] > lim) it.p[0] = -lim
           if (it.p[0] < -lim) it.p[0] = lim
-          dummy.position.set(...it.p)
-          dummy.scale.set(...it.s)
+          dummy.position.set(it.p[0], it.p[1], it.p[2])
+          dummy.scale.set(it.s[0], it.s[1], it.s[2])
           dummy.rotation.set(0, it.r, 0)
           dummy.updateMatrix()
           mesh.setMatrixAt(i, dummy.matrix)

@@ -150,7 +150,12 @@ export class Match {
     const skill = this.level / 7
     for (const [i, p] of this.players.entries()) {
       const cmd = i ? this.cpu(dt) : input
-      for (const k of ['cool', 'hit', 'flash', 'kick', 'buffer', 'squish']) p[k] = Math.max(0, p[k] - dt)
+      p.cool = Math.max(0, p.cool - dt)
+      p.hit = Math.max(0, p.hit - dt)
+      p.flash = Math.max(0, p.flash - dt)
+      p.kick = Math.max(0, p.kick - dt)
+      p.buffer = Math.max(0, p.buffer - dt)
+      p.squish = Math.max(0, p.squish - dt)
       if (p.dizzy && !(p.dizzy = Math.max(0, p.dizzy - dt))) this.notify('wake', p)
       // A dazed player wobbles on the spot: no running, jumping or kicking.
       const stuck = p.rooted || p.dizzy > 0
