@@ -1,7 +1,10 @@
 // Short synthesized stadium cues. Audio starts with a user gesture.
 let ctx, master
+// Seconds between ball hits on players below which they count as one rattle (see play).
+const RATTLE = 0.28
 export const sound = {
   muted: false,
+  lastHit: -1,
   enable() {
     if (!window.AudioContext) return
     if (!ctx) {
@@ -31,7 +34,15 @@ export const sound = {
     }
     if (event === 'click') tone(520, 780, 0.11)
     if (event === 'bounce') tone(155, 45, 0.16, 0.35)
-    if (event === 'head' || event === 'bump') tone(288, 76, 0.175, 0.45, 'triangle')
+    if (event === 'head' || event === 'bump') {
+      // A ball rattling between two players pressed together would thud many times a second: a hit that
+      // follows another within RATTLE stays silent, and every hit restarts the wait, so only the first of
+      // a flurry sounds.
+      const now = ctx.currentTime,
+        rattle = now - this.lastHit < RATTLE
+      this.lastHit = now
+      if (!rattle) tone(288, 76, 0.175, 0.45, 'triangle')
+    }
     if (event === 'kick' || event === 'power') {
       tone(240, 34, 0.23, 0.7)
       tone(335, 65, 0.16, 0.24, 'triangle')
